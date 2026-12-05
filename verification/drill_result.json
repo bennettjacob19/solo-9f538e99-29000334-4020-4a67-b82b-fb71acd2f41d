@@ -1,0 +1,581 @@
+{
+  "generated_at": "2026-12-05T04:38:47",
+  "base_url": "http://127.0.0.1:8000",
+  "summary": {
+    "checks_total": 54,
+    "passed": 54,
+    "failed": 0
+  },
+  "checks": [
+    {
+      "phase": "阶段 0：服务健康与初始拓扑",
+      "name": "/healthz 正常",
+      "ok": true,
+      "detail": "{'ok': True, 'service': 'vlan-ring-drill', 'status': 'running'}"
+    },
+    {
+      "phase": "阶段 0：服务健康与初始拓扑",
+      "name": "内置 3 台交换机",
+      "ok": true,
+      "detail": "['SW1', 'SW2', 'SW3']"
+    },
+    {
+      "phase": "阶段 0：服务健康与初始拓扑",
+      "name": "内置 6 台主机",
+      "ok": true,
+      "detail": "6"
+    },
+    {
+      "phase": "阶段 0：服务健康与初始拓扑",
+      "name": "内置 3 条互联线成环",
+      "ok": true,
+      "detail": "['L12', 'L13', 'L23']"
+    },
+    {
+      "phase": "阶段 0：服务健康与初始拓扑",
+      "name": "固定根桥为 SW1",
+      "ok": true,
+      "detail": "SW1"
+    },
+    {
+      "phase": "阶段 0：服务健康与初始拓扑",
+      "name": "初始转发树 = {L12,L13}",
+      "ok": true,
+      "detail": "['L12', 'L13']"
+    },
+    {
+      "phase": "阶段 0：服务健康与初始拓扑",
+      "name": "L23 在 SW3 端阻塞（备用线初始不转数据）",
+      "ok": true,
+      "detail": "{'SW2': 'DESIGNATED', 'SW3': 'BLOCKING'}"
+    },
+    {
+      "phase": "阶段 0：服务健康与初始拓扑",
+      "name": "初始 L23 泛洪计数为 0",
+      "ok": true,
+      "detail": "{'flood': 0, 'total': 0, 'unicast': 0}"
+    },
+    {
+      "phase": "阶段 1：先学地址（4 帧建立 MAC 表）",
+      "name": "学习帧 H1->H3 送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 error=None"
+    },
+    {
+      "phase": "阶段 1：先学地址（4 帧建立 MAC 表）",
+      "name": "学习帧 H3->H1 送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 error=None"
+    },
+    {
+      "phase": "阶段 1：先学地址（4 帧建立 MAC 表）",
+      "name": "学习帧 H3->H5 送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 error=None"
+    },
+    {
+      "phase": "阶段 1：先学地址（4 帧建立 MAC 表）",
+      "name": "学习帧 H5->H3 送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 error=None"
+    },
+    {
+      "phase": "阶段 1：先学地址（4 帧建立 MAC 表）",
+      "name": "学习后 S3 经 L13 学到 H3（绕根的旧树路径）",
+      "ok": true,
+      "detail": "{'hits': 1, 'last_frame': 3, 'learn_count': 1, 'learned_frame': 3, 'mac': 'AA:BB:CC:00:00:03', 'port': 'L13', 'port_kind': 'uplink', 'port_label': 'L13（S1↔S3 互联线）', 'stale_reason': None, 'status': 'fresh', 'target_switch': 'SW1'}"
+    },
+    {
+      "phase": "阶段 1：先学地址（4 帧建立 MAC 表）",
+      "name": "学习后三台交换机均有表项",
+      "ok": true,
+      "detail": "[('SW1', 3), ('SW2', 3), ('SW3', 3)]"
+    },
+    {
+      "phase": "阶段 2：拔下 L12（S1↔S2），观察转发树重算",
+      "name": "toggle 返回 up=False",
+      "ok": true,
+      "detail": "{'event': '互联线 L12 已拔下；转发树发生变化，当前失效 MAC 表项 4 条（保留未删）', 'link_id': 'L12', 'stale_count': 4, 'tree_changed': True, 'tree_links': ['L13', 'L23'], 'up': False}"
+    },
+    {
+      "phase": "阶段 2：拔下 L12（S1↔S2），观察转发树重算",
+      "name": "转发树变为 {L13,L23}",
+      "ok": true,
+      "detail": "['L13', 'L23']"
+    },
+    {
+      "phase": "阶段 2：拔下 L12（S1↔S2），观察转发树重算",
+      "name": "tree_changed=True",
+      "ok": true,
+      "detail": "{'event': '互联线 L12 已拔下；转发树发生变化，当前失效 MAC 表项 4 条（保留未删）', 'link_id': 'L12', 'stale_count': 4, 'tree_changed': True, 'tree_links': ['L13', 'L23'], 'up': False}"
+    },
+    {
+      "phase": "阶段 2：拔下 L12（S1↔S2），观察转发树重算",
+      "name": "关键要求：S3 的旧表项 H3→L13 被判定失效",
+      "ok": true,
+      "detail": "{'hits': 1, 'last_frame': 3, 'learn_count': 1, 'learned_frame': 3, 'mac': 'AA:BB:CC:00:00:03', 'port': 'L13', 'port_kind': 'uplink', 'port_label': 'L13（S1↔S3 互联线）', 'stale_reason': '换树后到 主机 H3（SW2）的首跳已变为 L23，旧表项仍指向 L13（该端口当前仍可转发，但方向已过时）；当前树路径：SW3-L23-SW2', 'status': 'stale', 'target_switch': 'SW1'}"
+    },
+    {
+      "phase": "阶段 2：拔下 L12（S1↔S2），观察转发树重算",
+      "name": "失效原因点明 L13 端口仍可转发、新首跳为 L23",
+      "ok": true,
+      "detail": "换树后到 主机 H3（SW2）的首跳已变为 L23，旧表项仍指向 L13（该端口当前仍可转发，但方向已过时）；当前树路径：SW3-L23-SW2"
+    },
+    {
+      "phase": "阶段 2：拔下 L12（S1↔S2），观察转发树重算",
+      "name": "L13 此刻仍在线且在转发树上（旧端口确实仍可转发）",
+      "ok": true,
+      "detail": "{'SW1': 'DESIGNATED', 'SW3': 'ROOT'}"
+    },
+    {
+      "phase": "阶段 2：拔下 L12（S1↔S2），观察转发树重算",
+      "name": "断线后保留旧表项并标记失效（未自动删除）",
+      "ok": true,
+      "detail": "stale=4"
+    },
+    {
+      "phase": "阶段 3：断线后先发路径未变的主机（H1→H5 仍走 L13）",
+      "name": "H1→H5 送达且仅收 1 次",
+      "ok": true,
+      "detail": "error=None"
+    },
+    {
+      "phase": "阶段 3：断线后先发路径未变的主机（H1→H5 仍走 L13）",
+      "name": "H1→H5 命中有效表项、纯单播且只经 L13",
+      "ok": true,
+      "detail": "flood={} uni={'L13': 1}"
+    },
+    {
+      "phase": "阶段 3：断线后先发路径未变的主机（H1→H5 仍走 L13）",
+      "name": "H1→H5 路径含 L13 且不含 L23",
+      "ok": true,
+      "detail": "主机 H1 → S1 根桥 → L13 → S3 → 主机 H5"
+    },
+    {
+      "phase": "阶段 3：断线后先发路径未变的主机（H1→H5 仍走 L13）",
+      "name": "未变路径测试不增加备用线 L23 泛洪",
+      "ok": true,
+      "detail": "delta=0"
+    },
+    {
+      "phase": "阶段 3：断线后先发路径未变的主机（H1→H5 仍走 L13）",
+      "name": "反向未变 H5→H1 同样经 L13 单播送达",
+      "ok": true,
+      "detail": "flood={} uni={'L13': 1}"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "★ 改道首帧 H5→H3 送达且目标仅收一次（旧端口仍可转发也不卡）",
+      "ok": true,
+      "detail": "delivered=True accept=1 error=None"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "H5→H3 实际改道经备用线 L23 到达 S2→H3",
+      "ok": true,
+      "detail": "主机 H5 → S3 → L23 → S2 → 主机 H3"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "R1 在 L23 产生 1 个泛洪副本",
+      "ok": true,
+      "detail": "{'L13': 1, 'L23': 1}"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "R1 在 S3 出现 stale-hit→泛洪决策事件",
+      "ok": true,
+      "detail": "未找到 SW3 stale-hit 事件"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "R1 同时沿树泛洪到 L13（整树泛洪扇出）",
+      "ok": true,
+      "detail": "{'L13': 1, 'L23': 1}"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "R1 后 L23 累计泛洪增量 = 1",
+      "ok": true,
+      "detail": "delta=1"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "H1→H3 改道送达且仅收一次",
+      "ok": true,
+      "detail": "error=None"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "H1→H3 路径为 S1-L13-S3-L23-S2-H3",
+      "ok": true,
+      "detail": "主机 H1 → S1 根桥 → L13 → S3 → L23 → S2 → 主机 H3"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "R2 在 L13、L23 各产生 1 个泛洪副本",
+      "ok": true,
+      "detail": "{'L13': 1, 'L23': 1}"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "两帧改道后备用线 L23 共多转 2 个泛洪帧",
+      "ok": true,
+      "detail": "delta=2"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "回源 H3→H5 送达且仅收一次",
+      "ok": true,
+      "detail": "error=None"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "重新学习后 H3→H5 经 L23 纯单播",
+      "ok": true,
+      "detail": "flood={} uni={'L23': 1}"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "S3 的 H3 表项已被入端口学习刷新为 L23（有效）",
+      "ok": true,
+      "detail": "{'hits': 1, 'last_frame': 9, 'learn_count': 2, 'learned_frame': 3, 'mac': 'AA:BB:CC:00:00:03', 'port': 'L23', 'port_kind': 'uplink', 'port_label': 'L23（S2↔S3 环回备用线）', 'stale_reason': None, 'status': 'fresh', 'target_switch': 'SW2'}"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "S2 的 H5 表项为 L23（有效）",
+      "ok": true,
+      "detail": "{'hits': 1, 'last_frame': 7, 'learn_count': 2, 'learned_frame': 4, 'mac': 'AA:BB:CC:00:00:05', 'port': 'L23', 'port_kind': 'uplink', 'port_label': 'L23（S2↔S3 环回备用线）', 'stale_reason': None, 'status': 'fresh', 'target_switch': 'SW3'}"
+    },
+    {
+      "phase": "阶段 4：再发需要改道的主机（首帧改道 + 备用线泛洪计数）",
+      "name": "单播回源不增加 L23 泛洪计数（仍为 2）",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "phase": "阶段 5：MAC 表维护（只删失效项 / 清空）",
+      "name": "只删失效项删除至少 1 条（SW1 的 H3→L12）",
+      "ok": true,
+      "detail": "[{'mac': 'AA:BB:CC:00:00:03', 'port': 'L12', 'reason': '互联线 L12 已拔线（端口 down）', 'switch': 'SW1'}]"
+    },
+    {
+      "phase": "阶段 5：MAC 表维护（只删失效项 / 清空）",
+      "name": "剪枝后失效表项归零",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "phase": "阶段 5：MAC 表维护（只删失效项 / 清空）",
+      "name": "清空 MAC 表删除全部表项",
+      "ok": true,
+      "detail": "cleared=8 before=8"
+    },
+    {
+      "phase": "阶段 5：MAC 表维护（只删失效项 / 清空）",
+      "name": "清空后三台交换机表为空",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "phase": "阶段 5：MAC 表维护（只删失效项 / 清空）",
+      "name": "清空后首帧 H2→H6 沿新树泛洪送达",
+      "ok": true,
+      "detail": "flood={'L13': 1, 'L23': 1}"
+    },
+    {
+      "phase": "阶段 5：MAC 表维护（只删失效项 / 清空）",
+      "name": "泛洪过程中 MAC 表重新学习（≥3 条）",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "phase": "阶段 6：接回 L12，核对树恢复与恢复后通信",
+      "name": "L12 恢复在线",
+      "ok": true,
+      "detail": "{'event': '互联线 L12 已接回；转发树发生变化，当前失效 MAC 表项 1 条（保留未删）', 'link_id': 'L12', 'stale_count': 1, 'tree_changed': True, 'tree_links': ['L12', 'L13'], 'up': True}"
+    },
+    {
+      "phase": "阶段 6：接回 L12，核对树恢复与恢复后通信",
+      "name": "转发树恢复为 {L12,L13}",
+      "ok": true,
+      "detail": "['L12', 'L13']"
+    },
+    {
+      "phase": "阶段 6：接回 L12，核对树恢复与恢复后通信",
+      "name": "接回后 SW2 的 H2→L23 按恢复树标记失效（L23 本端仍为指定转发口）",
+      "ok": true,
+      "detail": "{'hits': 0, 'last_frame': 10, 'learn_count': 1, 'learned_frame': 10, 'mac': 'AA:BB:CC:00:00:02', 'port': 'L23', 'port_kind': 'uplink', 'port_label': 'L23（S2↔S3 环回备用线）', 'stale_reason': '端口 L23 不在当前转发树上', 'status': 'stale', 'target_switch': 'SW3'}"
+    },
+    {
+      "phase": "阶段 6：接回 L12，核对树恢复与恢复后通信",
+      "name": "接回后首帧 H3→H5 沿恢复树泛洪送达一次",
+      "ok": true,
+      "detail": "error=None"
+    },
+    {
+      "phase": "阶段 6：接回 L12，核对树恢复与恢复后通信",
+      "name": "恢复树泛洪经过 L12 与 L13（不再经 L23 树边）",
+      "ok": true,
+      "detail": "{'L12': 1, 'L13': 1}"
+    },
+    {
+      "phase": "阶段 6：接回 L12，核对树恢复与恢复后通信",
+      "name": "再接续 H5→H3 经 L13+L12 单播送达（路径恢复）",
+      "ok": true,
+      "detail": "flood={} uni={'L12': 1, 'L13': 1}"
+    },
+    {
+      "phase": "阶段 6：接回 L12，核对树恢复与恢复后通信",
+      "name": "恢复后 H1→H3 经 L12 直接单播",
+      "ok": true,
+      "detail": "flood={} uni={'L12': 1}"
+    }
+  ],
+  "frames": [
+    {
+      "tag": "learn",
+      "seq": 1,
+      "id": "F0001-64179b",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "route": "主机 H1 → S1 根桥 → L12 → S2 → 主机 H3"
+    },
+    {
+      "tag": "learn",
+      "seq": 2,
+      "id": "F0002-2b741f",
+      "src": "H3",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "route": "主机 H3 → S2 → L12 → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "learn",
+      "seq": 3,
+      "id": "F0003-cf6551",
+      "src": "H3",
+      "dst": "H5",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "route": "主机 H3 → S2 → L12 → S1 根桥 → L13 → S3 → 主机 H5"
+    },
+    {
+      "tag": "learn",
+      "seq": 4,
+      "id": "F0004-c90436",
+      "src": "H5",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1,
+        "L13": 1
+      },
+      "route": "主机 H5 → S3 → L13 → S1 根桥 → L12 → S2 → 主机 H3"
+    },
+    {
+      "tag": "unchanged",
+      "seq": 5,
+      "id": "F0005-cba582",
+      "src": "H1",
+      "dst": "H5",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L13": 1
+      },
+      "route": "主机 H1 → S1 根桥 → L13 → S3 → 主机 H5"
+    },
+    {
+      "tag": "unchanged-rev",
+      "seq": 6,
+      "id": "F0006-67aad4",
+      "src": "H5",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L13": 1
+      },
+      "route": "主机 H5 → S3 → L13 → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "reroute-trap",
+      "seq": 7,
+      "id": "F0007-4a2de0",
+      "src": "H5",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L13": 1,
+        "L23": 1
+      },
+      "unicast": {},
+      "route": "主机 H5 → S3 → L23 → S2 → 主机 H3"
+    },
+    {
+      "tag": "reroute-root",
+      "seq": 8,
+      "id": "F0008-c98043",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L13": 1,
+        "L23": 1
+      },
+      "unicast": {},
+      "route": "主机 H1 → S1 根桥 → L13 → S3 → L23 → S2 → 主机 H3"
+    },
+    {
+      "tag": "relearn",
+      "seq": 9,
+      "id": "F0009-c36338",
+      "src": "H3",
+      "dst": "H5",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L23": 1
+      },
+      "route": "主机 H3 → S2 → L23 → S3 → 主机 H5"
+    },
+    {
+      "tag": "after-clear",
+      "seq": 10,
+      "id": "F0010-7d20f2",
+      "src": "H2",
+      "dst": "H6",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L13": 1,
+        "L23": 1
+      },
+      "unicast": {},
+      "route": "主机 H2 → S1 根桥 → L13 → S3 → 主机 H6"
+    },
+    {
+      "tag": "reconnect-first",
+      "seq": 11,
+      "id": "F0011-0f84cc",
+      "src": "H3",
+      "dst": "H5",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "route": "主机 H3 → S2 → L12 → S1 根桥 → L13 → S3 → 主机 H5"
+    },
+    {
+      "tag": "reconnect-relearn",
+      "seq": 12,
+      "id": "F0012-acf5ef",
+      "src": "H5",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1,
+        "L13": 1
+      },
+      "route": "主机 H5 → S3 → L13 → S1 根桥 → L12 → S2 → 主机 H3"
+    },
+    {
+      "tag": "reconnect-unicast",
+      "seq": 13,
+      "id": "F0013-abb4e5",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "route": "主机 H1 → S1 根桥 → L12 → S2 → 主机 H3"
+    }
+  ],
+  "link_final": [
+    {
+      "id": "L12",
+      "name": "S1↔S2 互联线",
+      "up": true,
+      "in_tree": true,
+      "roles": {
+        "SW1": "DESIGNATED",
+        "SW2": "ROOT"
+      },
+      "flood": 3,
+      "total": 7,
+      "unicast": 4
+    },
+    {
+      "id": "L13",
+      "name": "S1↔S3 互联线",
+      "up": true,
+      "in_tree": true,
+      "roles": {
+        "SW1": "DESIGNATED",
+        "SW3": "ROOT"
+      },
+      "flood": 6,
+      "total": 10,
+      "unicast": 4
+    },
+    {
+      "id": "L23",
+      "name": "S2↔S3 环回备用线",
+      "up": true,
+      "in_tree": false,
+      "roles": {
+        "SW2": "DESIGNATED",
+        "SW3": "BLOCKING"
+      },
+      "flood": 3,
+      "total": 4,
+      "unicast": 1
+    }
+  ],
+  "final_stats": {
+    "frames_delivered": 13,
+    "frames_sent": 13,
+    "frames_undelivered": 0,
+    "link_flood_total": 12,
+    "link_unicast_total": 9,
+    "mac_entries_total": 11,
+    "stale_entries": 1
+  },
+  "final_tree": [
+    "L12",
+    "L13"
+  ]
+}

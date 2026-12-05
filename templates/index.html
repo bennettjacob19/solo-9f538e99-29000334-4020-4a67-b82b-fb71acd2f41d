@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>单 VLAN 环网断链改道演练台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="38" height="38">
+          <circle cx="20" cy="20" r="18" fill="#0e1a2b" stroke="#38bdf8" stroke-width="1.5"/>
+          <path d="M11 26 L20 10 L29 26 Z" fill="none" stroke="#7dd3fc" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="20" cy="10" r="3" fill="#f59e0b"/>
+          <circle cx="11" cy="26" r="3" fill="#34d399"/>
+          <circle cx="29" cy="26" r="3" fill="#34d399"/>
+        </svg>
+      </div>
+      <div>
+        <h1>单 VLAN 环网断链改道演练台</h1>
+        <p>三台成环交换机 · 每台两台主机 · 固定根桥 <b>S1</b> · 按链路成本选转发树 · 按入端口学习源 MAC</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="badge badge-root" id="rootBadge">根桥：SW1（固定）</span>
+      <span class="badge" id="treeBadge">当前树：—</span>
+      <button class="btn ghost" id="btnRefresh" type="button">刷新状态</button>
+      <button class="btn danger" id="btnReset" type="button">重置演练</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- 左主列：拓扑 + 发帧 + 帧记录 -->
+    <section class="col-main">
+      <div class="card">
+        <div class="card-head">
+          <h2>拓扑 / 转发树（点击互联线可拔插）</h2>
+          <div class="pick-mode" role="group" aria-label="主机点选模式">
+            <button type="button" class="mode-btn active" data-pick="src">点选源</button>
+            <button type="button" class="mode-btn" data-pick="dst">点选目的</button>
+          </div>
+        </div>
+        <div class="topo-wrap">
+          <svg id="topo" viewBox="0 0 860 620" role="img" aria-label="三台交换机成环、每台接两台主机的拓扑图">
+            <defs>
+              <marker id="arrowFlood" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L8,3 L0,6 Z" fill="#fbbf24"></path>
+              </marker>
+              <marker id="arrowUni" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+                <path d="M0,0 L8,3 L0,6 Z" fill="#34d399"></path>
+              </marker>
+            </defs>
+
+            <!-- 主机接入线（细） -->
+            <g class="access-links">
+              <line class="access-line" x1="250" y1="46"  x2="402" y2="108" data-access="H1"/>
+              <line class="access-line" x1="610" y1="46"  x2="458" y2="108" data-access="H2"/>
+              <line class="access-line" x1="62"  y1="330" x2="106" y2="412" data-access="H3"/>
+              <line class="access-line" x1="64"  y1="536" x2="108" y2="448" data-access="H4"/>
+              <line class="access-line" x1="798" y1="330" x2="754" y2="412" data-access="H5"/>
+              <line class="access-line" x1="796" y1="536" x2="752" y2="448" data-access="H6"/>
+            </g>
+
+            <!-- 互联线 L12：SW1(430,120) - SW2(150,430) -->
+            <g class="link-group" data-link="L12" tabindex="0" role="button" aria-label="拔插互联线 L12">
+              <line class="link-hit" x1="430" y1="120" x2="150" y2="430"/>
+              <line class="link-line" id="line-L12" x1="430" y1="120" x2="150" y2="430"/>
+              <g class="link-badge" transform="translate(290,272)">
+                <rect class="badge-box" x="-62" y="-26" width="124" height="52" rx="8"/>
+                <text class="badge-title" text-anchor="middle" y="-8">L12 · 成本 1</text>
+                <text class="badge-sub" text-anchor="middle" y="12" id="badge-L12">树边 · 泛洪 0</text>
+              </g>
+            </g>
+
+            <!-- 互联线 L13：SW1(430,120) - SW3(710,430) -->
+            <g class="link-group" data-link="L13" tabindex="0" role="button" aria-label="拔插互联线 L13">
+              <line class="link-hit" x1="430" y1="120" x2="710" y2="430"/>
+              <line class="link-line" id="line-L13" x1="430" y1="120" x2="710" y2="430"/>
+              <g class="link-badge" transform="translate(570,272)">
+                <rect class="badge-box" x="-62" y="-26" width="124" height="52" rx="8"/>
+                <text class="badge-title" text-anchor="middle" y="-8">L13 · 成本 1</text>
+                <text class="badge-sub" text-anchor="middle" y="12" id="badge-L13">树边 · 泛洪 0</text>
+              </g>
+            </g>
+
+            <!-- 互联线 L23：SW2(150,430) - SW3(710,430) -->
+            <g class="link-group" data-link="L23" tabindex="0" role="button" aria-label="拔插互联线 L23">
+              <line class="link-hit" x1="150" y1="430" x2="710" y2="430"/>
+              <line class="link-line" id="line-L23" x1="150" y1="430" x2="710" y2="430"/>
+              <g class="link-badge" transform="translate(430,430)">
+                <rect class="badge-box" x="-66" y="-30" width="132" height="56" rx="8"/>
+                <text class="badge-title" text-anchor="middle" y="-10">L23 · 成本 1</text>
+                <text class="badge-sub" text-anchor="middle" y="12" id="badge-L23">阻塞备用 · 泛洪 0</text>
+              </g>
+            </g>
+
+            <!-- 交换机节点 -->
+            <g class="switch-node" data-switch="SW1" transform="translate(430,120)">
+              <rect class="sw-box root" x="-52" y="-30" width="104" height="60" rx="12"/>
+              <text class="sw-name" text-anchor="middle" y="-4">S1</text>
+              <text class="sw-role" text-anchor="middle" y="16">固定根桥</text>
+            </g>
+            <g class="switch-node" data-switch="SW2" transform="translate(150,430)">
+              <rect class="sw-box" x="-52" y="-30" width="104" height="60" rx="12"/>
+              <text class="sw-name" text-anchor="middle" y="-4">S2</text>
+              <text class="sw-role" text-anchor="middle" y="16" id="swrole-SW2">—</text>
+            </g>
+            <g class="switch-node" data-switch="SW3" transform="translate(710,430)">
+              <rect class="sw-box" x="-52" y="-30" width="104" height="60" rx="12"/>
+              <text class="sw-name" text-anchor="middle" y="-4">S3</text>
+              <text class="sw-role" text-anchor="middle" y="16" id="swrole-SW3">—</text>
+            </g>
+
+            <!-- 主机节点（JS 绑定点选） -->
+            <g class="host-node" data-host="H1" transform="translate(250,40)">
+              <circle class="host-circle" r="24"/>
+              <text class="host-label" text-anchor="middle" y="4">H1</text>
+              <text class="host-mac" text-anchor="middle" y="40">…0001</text>
+            </g>
+            <g class="host-node" data-host="H2" transform="translate(610,40)">
+              <circle class="host-circle" r="24"/>
+              <text class="host-label" text-anchor="middle" y="4">H2</text>
+              <text class="host-mac" text-anchor="middle" y="40">…0002</text>
+            </g>
+            <g class="host-node" data-host="H3" transform="translate(40,330)">
+              <circle class="host-circle" r="24"/>
+              <text class="host-label" text-anchor="middle" y="4">H3</text>
+              <text class="host-mac" text-anchor="middle" y="40">…0003</text>
+            </g>
+            <g class="host-node" data-host="H4" transform="translate(50,540)">
+              <circle class="host-circle" r="24"/>
+              <text class="host-label" text-anchor="middle" y="4">H4</text>
+              <text class="host-mac" text-anchor="middle" y="40">…0004</text>
+            </g>
+            <g class="host-node" data-host="H5" transform="translate(820,330)">
+              <circle class="host-circle" r="24"/>
+              <text class="host-label" text-anchor="middle" y="4">H5</text>
+              <text class="host-mac" text-anchor="middle" y="40">…0005</text>
+            </g>
+            <g class="host-node" data-host="H6" transform="translate(810,540)">
+              <circle class="host-circle" r="24"/>
+              <text class="host-label" text-anchor="middle" y="4">H6</text>
+              <text class="host-mac" text-anchor="middle" y="40">…0006</text>
+            </g>
+          </svg>
+          <div class="legend">
+            <span><i class="lg-line lg-tree"></i>转发树边</span>
+            <span><i class="lg-line lg-block"></i>阻塞备用</span>
+            <span><i class="lg-line lg-down"></i>已拔线</span>
+            <span><i class="lg-line lg-flood"></i>本帧泛洪路径</span>
+            <span><i class="lg-line lg-uni"></i>本帧单播路径</span>
+          </div>
+        </div>
+        <div class="link-controls" id="linkControls"><!-- JS 渲染拔插按钮行 --></div>
+      </div>
+
+      <div class="card send-card">
+        <div class="card-head"><h2>选择源 / 目的主机发帧</h2></div>
+        <div class="send-row">
+          <label class="field">源主机
+            <select id="srcSel"></select>
+          </label>
+          <span class="send-arrow" aria-hidden="true">➜</span>
+          <label class="field">目的主机
+            <select id="dstSel"></select>
+          </label>
+          <button class="btn primary big" id="btnSend" type="button">发送帧</button>
+        </div>
+        <p class="hint" id="sendHint">规则：入端口学习源 MAC；目的命中有效表项则单播，未命中/表项失效只沿当前转发树泛洪；同一目标每帧最多收一次。</p>
+        <div class="guide">
+          <div class="guide-title">建议核对顺序（与 <code>scripts/verify_drill.py</code> 一致）</div>
+          <ol>
+            <li><b>先学地址</b>：依次发 H1→H3、H3→H1、H3→H5、H5→H3，让三台交换机学到表项（注意 S3 会经 L13 学到 H3）。</li>
+            <li><b>断线</b>：拔下 <code>L12</code>（S1↔S2），树应从 {L12,L13} 变为 {L13,L23}，L23 由阻塞转为备用树边。</li>
+            <li><b>路径未变</b>：发 H1→H5 —— 仍走 L13 单播，L23 泛洪计数不增加。</li>
+            <li><b>需要改道</b>：发 H5→H3（旧表 H3→L13 指向仍转发的端口但已过时，首帧须经 L23 送达）、H1→H3、H3→H5（重新学习后走 L23 单播）。</li>
+            <li><b>表项维护</b>：试“只删失效项”和“清空 MAC 表”，清空后再发 H2→H6 验证重新学习。</li>
+            <li><b>接回</b>：恢复 L12，树回到 {L12,L13}，再发 H3→H5 / H5→H3 核对路径恢复。</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="card frames-card">
+        <div class="card-head">
+          <h2>每帧转发路径与收帧结果</h2>
+          <span class="muted" id="frameSummary"></span>
+        </div>
+        <div id="frameList" class="frame-list">
+          <div class="empty">还没有帧记录。选择源/目的主机后点击“发送帧”。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右側栏：计数 + 链路统计 + MAC 表 -->
+    <aside class="col-side">
+      <div class="card">
+        <h2>演练概览</h2>
+        <div class="stat-grid">
+          <div class="stat"><span class="stat-num" id="statSent">0</span><span class="stat-label">已发帧</span></div>
+          <div class="stat ok"><span class="stat-num" id="statDelivered">0</span><span class="stat-label">送达</span></div>
+          <div class="stat warn"><span class="stat-num" id="statUndelivered">0</span><span class="stat-label">未送达</span></div>
+          <div class="stat"><span class="stat-num" id="statFlood">0</span><span class="stat-label">互联线泛洪副本</span></div>
+          <div class="stat"><span class="stat-num" id="statMac">0</span><span class="stat-label">MAC 表项</span></div>
+          <div class="stat warn"><span class="stat-num" id="statStale">0</span><span class="stat-label">失效表项</span></div>
+        </div>
+        <div class="event-line" id="lastEvent">初始化中…</div>
+      </div>
+
+      <div class="card">
+        <h2>各互联线泛洪帧数</h2>
+        <table class="data-table" id="linkTable">
+          <thead>
+            <tr><th>链路</th><th>状态/角色</th><th class="num">泛洪</th><th class="num">单播</th><th class="num">合计</th><th>操作</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <p class="hint">“泛洪”按该链路上由泛洪产生的帧副本计数；一帧在一条链路上至多计一次。</p>
+      </div>
+
+      <div class="card mac-card">
+        <div class="card-head">
+          <h2>MAC 地址表（按入端口学习）</h2>
+        </div>
+        <div class="mac-actions">
+          <button class="btn warn" id="btnPrune" type="button">只删失效项</button>
+          <button class="btn danger" id="btnClearMac" type="button">清空 MAC 表</button>
+        </div>
+        <div id="macPanels" class="mac-panels"></div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <span>Flask 单 VLAN 环网演练 · 转发树由固定根桥与链路成本计算 · 状态仅存于服务进程内存</span>
+    <span>启动：<code>docker compose up --build</code> 或 <code>python3 server.py</code></span>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
