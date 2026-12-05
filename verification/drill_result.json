@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-05T04:38:47",
+  "generated_at": "2026-12-05T18:08:12",
   "base_url": "http://127.0.0.1:8000",
   "summary": {
     "checks_total": 54,
@@ -95,7 +95,7 @@
       "phase": "阶段 2：拔下 L12（S1↔S2），观察转发树重算",
       "name": "toggle 返回 up=False",
       "ok": true,
-      "detail": "{'event': '互联线 L12 已拔下；转发树发生变化，当前失效 MAC 表项 4 条（保留未删）', 'link_id': 'L12', 'stale_count': 4, 'tree_changed': True, 'tree_links': ['L13', 'L23'], 'up': False}"
+      "detail": "{'event': '互联线 L12 已拔下；转发树发生变化，当前失效 MAC 表项 4 条（保留未删）', 'kind': 'aggregate', 'lag_rebalanced': [], 'link_id': 'L12', 'stale_count': 4, 'tree_changed': True, 'tree_links': ['L13', 'L23'], 'up': False}"
     },
     {
       "phase": "阶段 2：拔下 L12（S1↔S2），观察转发树重算",
@@ -107,7 +107,7 @@
       "phase": "阶段 2：拔下 L12（S1↔S2），观察转发树重算",
       "name": "tree_changed=True",
       "ok": true,
-      "detail": "{'event': '互联线 L12 已拔下；转发树发生变化，当前失效 MAC 表项 4 条（保留未删）', 'link_id': 'L12', 'stale_count': 4, 'tree_changed': True, 'tree_links': ['L13', 'L23'], 'up': False}"
+      "detail": "{'event': '互联线 L12 已拔下；转发树发生变化，当前失效 MAC 表项 4 条（保留未删）', 'kind': 'aggregate', 'lag_rebalanced': [], 'link_id': 'L12', 'stale_count': 4, 'tree_changed': True, 'tree_links': ['L13', 'L23'], 'up': False}"
     },
     {
       "phase": "阶段 2：拔下 L12（S1↔S2），观察转发树重算",
@@ -257,7 +257,7 @@
       "phase": "阶段 5：MAC 表维护（只删失效项 / 清空）",
       "name": "只删失效项删除至少 1 条（SW1 的 H3→L12）",
       "ok": true,
-      "detail": "[{'mac': 'AA:BB:CC:00:00:03', 'port': 'L12', 'reason': '互联线 L12 已拔线（端口 down）', 'switch': 'SW1'}]"
+      "detail": "[{'mac': 'AA:BB:CC:00:00:03', 'port': 'L12', 'reason': '聚合口 L12 的全部成员（L12a, L12b）均已拔下，聚合口 L12 逻辑端口 down', 'switch': 'SW1'}]"
     },
     {
       "phase": "阶段 5：MAC 表维护（只删失效项 / 清空）",
@@ -293,7 +293,7 @@
       "phase": "阶段 6：接回 L12，核对树恢复与恢复后通信",
       "name": "L12 恢复在线",
       "ok": true,
-      "detail": "{'event': '互联线 L12 已接回；转发树发生变化，当前失效 MAC 表项 1 条（保留未删）', 'link_id': 'L12', 'stale_count': 1, 'tree_changed': True, 'tree_links': ['L12', 'L13'], 'up': True}"
+      "detail": "{'event': '互联线 L12 已接回；转发树发生变化，当前失效 MAC 表项 1 条（保留未删）', 'kind': 'aggregate', 'lag_rebalanced': [], 'link_id': 'L12', 'stale_count': 1, 'tree_changed': True, 'tree_links': ['L12', 'L13'], 'up': True}"
     },
     {
       "phase": "阶段 6：接回 L12，核对树恢复与恢复后通信",
@@ -336,7 +336,7 @@
     {
       "tag": "learn",
       "seq": 1,
-      "id": "F0001-64179b",
+      "id": "F0001-60132b",
       "src": "H1",
       "dst": "H3",
       "delivered": true,
@@ -346,12 +346,12 @@
         "L13": 1
       },
       "unicast": {},
-      "route": "主机 H1 → S1 根桥 → L12 → S2 → 主机 H3"
+      "route": "主机 H1 → S1 根桥 → L12a → S2 → 主机 H3"
     },
     {
       "tag": "learn",
       "seq": 2,
-      "id": "F0002-2b741f",
+      "id": "F0002-ca2b32",
       "src": "H3",
       "dst": "H1",
       "delivered": true,
@@ -360,12 +360,12 @@
       "unicast": {
         "L12": 1
       },
-      "route": "主机 H3 → S2 → L12 → S1 根桥 → 主机 H1"
+      "route": "主机 H3 → S2 → L12a → S1 根桥 → 主机 H1"
     },
     {
       "tag": "learn",
       "seq": 3,
-      "id": "F0003-cf6551",
+      "id": "F0003-6d0792",
       "src": "H3",
       "dst": "H5",
       "delivered": true,
@@ -375,12 +375,12 @@
         "L13": 1
       },
       "unicast": {},
-      "route": "主机 H3 → S2 → L12 → S1 根桥 → L13 → S3 → 主机 H5"
+      "route": "主机 H3 → S2 → L12a → S1 根桥 → L13 → S3 → 主机 H5"
     },
     {
       "tag": "learn",
       "seq": 4,
-      "id": "F0004-c90436",
+      "id": "F0004-970978",
       "src": "H5",
       "dst": "H3",
       "delivered": true,
@@ -390,12 +390,12 @@
         "L12": 1,
         "L13": 1
       },
-      "route": "主机 H5 → S3 → L13 → S1 根桥 → L12 → S2 → 主机 H3"
+      "route": "主机 H5 → S3 → L13 → S1 根桥 → L12a → S2 → 主机 H3"
     },
     {
       "tag": "unchanged",
       "seq": 5,
-      "id": "F0005-cba582",
+      "id": "F0005-f1a8d4",
       "src": "H1",
       "dst": "H5",
       "delivered": true,
@@ -409,7 +409,7 @@
     {
       "tag": "unchanged-rev",
       "seq": 6,
-      "id": "F0006-67aad4",
+      "id": "F0006-f3ba6e",
       "src": "H5",
       "dst": "H1",
       "delivered": true,
@@ -423,7 +423,7 @@
     {
       "tag": "reroute-trap",
       "seq": 7,
-      "id": "F0007-4a2de0",
+      "id": "F0007-db9ebd",
       "src": "H5",
       "dst": "H3",
       "delivered": true,
@@ -438,7 +438,7 @@
     {
       "tag": "reroute-root",
       "seq": 8,
-      "id": "F0008-c98043",
+      "id": "F0008-43bb1a",
       "src": "H1",
       "dst": "H3",
       "delivered": true,
@@ -453,7 +453,7 @@
     {
       "tag": "relearn",
       "seq": 9,
-      "id": "F0009-c36338",
+      "id": "F0009-74e04d",
       "src": "H3",
       "dst": "H5",
       "delivered": true,
@@ -467,7 +467,7 @@
     {
       "tag": "after-clear",
       "seq": 10,
-      "id": "F0010-7d20f2",
+      "id": "F0010-1e0b96",
       "src": "H2",
       "dst": "H6",
       "delivered": true,
@@ -482,7 +482,7 @@
     {
       "tag": "reconnect-first",
       "seq": 11,
-      "id": "F0011-0f84cc",
+      "id": "F0011-d20549",
       "src": "H3",
       "dst": "H5",
       "delivered": true,
@@ -492,12 +492,12 @@
         "L13": 1
       },
       "unicast": {},
-      "route": "主机 H3 → S2 → L12 → S1 根桥 → L13 → S3 → 主机 H5"
+      "route": "主机 H3 → S2 → L12a → S1 根桥 → L13 → S3 → 主机 H5"
     },
     {
       "tag": "reconnect-relearn",
       "seq": 12,
-      "id": "F0012-acf5ef",
+      "id": "F0012-1cd8a5",
       "src": "H5",
       "dst": "H3",
       "delivered": true,
@@ -507,12 +507,12 @@
         "L12": 1,
         "L13": 1
       },
-      "route": "主机 H5 → S3 → L13 → S1 根桥 → L12 → S2 → 主机 H3"
+      "route": "主机 H5 → S3 → L13 → S1 根桥 → L12a → S2 → 主机 H3"
     },
     {
       "tag": "reconnect-unicast",
       "seq": 13,
-      "id": "F0013-abb4e5",
+      "id": "F0013-857356",
       "src": "H1",
       "dst": "H3",
       "delivered": true,
@@ -521,13 +521,13 @@
       "unicast": {
         "L12": 1
       },
-      "route": "主机 H1 → S1 根桥 → L12 → S2 → 主机 H3"
+      "route": "主机 H1 → S1 根桥 → L12a → S2 → 主机 H3"
     }
   ],
   "link_final": [
     {
       "id": "L12",
-      "name": "S1↔S2 互联线",
+      "name": "S1↔S2 聚合口（成员 L12a + L12b）",
       "up": true,
       "in_tree": true,
       "roles": {
@@ -569,6 +569,7 @@
     "frames_delivered": 13,
     "frames_sent": 13,
     "frames_undelivered": 0,
+    "lag_member_frames_total": 7,
     "link_flood_total": 12,
     "link_unicast_total": 9,
     "mac_entries_total": 11,

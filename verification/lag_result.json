@@ -1,0 +1,2983 @@
+{
+  "generated_at": "2026-12-05T18:08:12",
+  "base_url": "http://127.0.0.1:8000",
+  "feature": "L12 LAG aggregate with L12a/L12b members, flow pinning, reconnect policies",
+  "summary": {
+    "checks_total": 188,
+    "passed": 188,
+    "failed": 0
+  },
+  "checks": [
+    {
+      "phase": "阶段 0：服务健康与 L12 聚合口初始结构",
+      "name": "/healthz 正常",
+      "ok": true,
+      "detail": "{'ok': True, 'service': 'vlan-ring-drill', 'status': 'running'}"
+    },
+    {
+      "phase": "阶段 0：服务健康与 L12 聚合口初始结构",
+      "name": "快照含 member_links 与 lag",
+      "ok": true,
+      "detail": "dict_keys(['frames', 'hosts', 'lag', 'last_event', 'links', 'member_links', 'root', 'root_name', 'server_time', 'stats', 'switches', 'tree_links', 'tree_path_text', 'vlan'])"
+    },
+    {
+      "phase": "阶段 0：服务健康与 L12 聚合口初始结构",
+      "name": "逻辑链路仍为 3 条（L12 聚合口 + L13 + L23）",
+      "ok": true,
+      "detail": "['L12', 'L13', 'L23']"
+    },
+    {
+      "phase": "阶段 0：服务健康与 L12 聚合口初始结构",
+      "name": "成员线为 L12a/L12b 两条并行线",
+      "ok": true,
+      "detail": "['L12a', 'L12b']"
+    },
+    {
+      "phase": "阶段 0：服务健康与 L12 聚合口初始结构",
+      "name": "L12 标记为聚合口且携带成员明细",
+      "ok": true,
+      "detail": "{'a': 'SW1', 'a_name': 'S1 根桥', 'b': 'SW2', 'b_name': 'S2', 'cost': 1, 'id': 'L12', 'in_tree': True, 'is_aggregate': True, 'kind': 'aggregate', 'members': [{'id': 'L12a', 'name': 'L12 聚合成员 A（S1↔S2 并行线）', 'stats': {'flood': 0, 'total': 0, 'unicast': 0}, 'up': True}, {'id': 'L12b', 'name': 'L12 聚合成员 B"
+    },
+    {
+      "phase": "阶段 0：服务健康与 L12 聚合口初始结构",
+      "name": "初始转发树仍为 {L12,L13}（STP 按聚合口一个端口工作）",
+      "ok": true,
+      "detail": "['L12', 'L13']"
+    },
+    {
+      "phase": "阶段 0：服务健康与 L12 聚合口初始结构",
+      "name": "两成员初始均在线、active=[L12a,L12b]",
+      "ok": true,
+      "detail": "{'active_members': ['L12a', 'L12b'], 'id': 'L12', 'member_stats': {'L12a': {'flood': 0, 'total': 0, 'unicast': 0}, 'L12b': {'flood': 0, 'total': 0, 'unicast': 0}}, 'members': ['L12a', 'L12b'], 'name': 'S1↔S2 聚合口（成员 L12a + L12b）', 'pins': [], 'stats': {'flood': 0, 'total': 0, 'unicast': 0}, 'up': True}"
+    },
+    {
+      "phase": "阶段 0：服务健康与 L12 聚合口初始结构",
+      "name": "reset 后默认策略为 rebalance",
+      "ok": true,
+      "detail": "rebalance"
+    },
+    {
+      "phase": "阶段 0：服务健康与 L12 聚合口初始结构",
+      "name": "[初始] 计数守恒 L12.total=0 == L12a+L12b=0",
+      "ok": true,
+      "detail": "L12={'flood': 0, 'total': 0, 'unicast': 0} A={'flood': 0, 'total': 0, 'unicast': 0} B={'flood': 0, 'total': 0, 'unicast': 0}"
+    },
+    {
+      "phase": "阶段 0：服务健康与 L12 聚合口初始结构",
+      "name": "[初始] 泛洪/单播分量守恒",
+      "ok": true,
+      "detail": "L12={'flood': 0, 'total': 0, 'unicast': 0} A={'flood': 0, 'total': 0, 'unicast': 0} B={'flood': 0, 'total': 0, 'unicast': 0}"
+    },
+    {
+      "phase": "阶段 0：服务健康与 L12 聚合口初始结构",
+      "name": "[初始] 全局成员帧总数统计一致",
+      "ok": true,
+      "detail": "{'frames_delivered': 0, 'frames_sent': 0, 'frames_undelivered': 0, 'lag_member_frames_total': 0, 'link_flood_total': 0, 'link_unicast_total': 0, 'mac_entries_total': 0, 'stale_entries': 0}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "策略切换为 sticky 并回显",
+      "ok": true,
+      "detail": "sticky"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H1→H3 首帧送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 err=None"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H1→H3 经 L12 恰好 1 个成员副本（泛洪也只一份）",
+      "ok": true,
+      "detail": "traversed=[('L12a', 'flood')] members={'L12a': 1}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H1→H3 重复帧送达且仅收 1 次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "★ 同一源/目的 MAC 组合重复发送固定走同一成员（L12a）",
+      "ok": true,
+      "detail": "first=L12a second=['L12a']"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H1→H4 首帧送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 err=None"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H1→H4 经 L12 恰好 1 个成员副本（泛洪也只一份）",
+      "ok": true,
+      "detail": "traversed=[('L12b', 'flood')] members={'L12b': 1}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H1→H4 重复帧送达且仅收 1 次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "★ 同一源/目的 MAC 组合重复发送固定走同一成员（L12b）",
+      "ok": true,
+      "detail": "first=L12b second=['L12b']"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H2→H3 首帧送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 err=None"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H2→H3 经 L12 恰好 1 个成员副本（泛洪也只一份）",
+      "ok": true,
+      "detail": "traversed=[('L12b', 'flood')] members={'L12b': 1}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H2→H3 重复帧送达且仅收 1 次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "★ 同一源/目的 MAC 组合重复发送固定走同一成员（L12b）",
+      "ok": true,
+      "detail": "first=L12b second=['L12b']"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H2→H4 首帧送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 err=None"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H2→H4 经 L12 恰好 1 个成员副本（泛洪也只一份）",
+      "ok": true,
+      "detail": "traversed=[('L12a', 'flood')] members={'L12a': 1}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H2→H4 重复帧送达且仅收 1 次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "★ 同一源/目的 MAC 组合重复发送固定走同一成员（L12a）",
+      "ok": true,
+      "detail": "first=L12a second=['L12a']"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H3→H1 首帧送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 err=None"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H3→H1 经 L12 恰好 1 个成员副本（泛洪也只一份）",
+      "ok": true,
+      "detail": "traversed=[('L12a', 'unicast')] members={'L12a': 1}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H3→H1 重复帧送达且仅收 1 次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "★ 同一源/目的 MAC 组合重复发送固定走同一成员（L12a）",
+      "ok": true,
+      "detail": "first=L12a second=['L12a']"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H3→H2 首帧送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 err=None"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H3→H2 经 L12 恰好 1 个成员副本（泛洪也只一份）",
+      "ok": true,
+      "detail": "traversed=[('L12b', 'unicast')] members={'L12b': 1}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H3→H2 重复帧送达且仅收 1 次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "★ 同一源/目的 MAC 组合重复发送固定走同一成员（L12b）",
+      "ok": true,
+      "detail": "first=L12b second=['L12b']"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H4→H1 首帧送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 err=None"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H4→H1 经 L12 恰好 1 个成员副本（泛洪也只一份）",
+      "ok": true,
+      "detail": "traversed=[('L12b', 'unicast')] members={'L12b': 1}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H4→H1 重复帧送达且仅收 1 次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "★ 同一源/目的 MAC 组合重复发送固定走同一成员（L12b）",
+      "ok": true,
+      "detail": "first=L12b second=['L12b']"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H4→H2 首帧送达且目标仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 err=None"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H4→H2 经 L12 恰好 1 个成员副本（泛洪也只一份）",
+      "ok": true,
+      "detail": "traversed=[('L12a', 'unicast')] members={'L12a': 1}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "H4→H2 重复帧送达且仅收 1 次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "★ 同一源/目的 MAC 组合重复发送固定走同一成员（L12a）",
+      "ok": true,
+      "detail": "first=L12a second=['L12a']"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "8 对不同主机对全部建立流固定表",
+      "ok": true,
+      "detail": "{('H1', 'H3'): 'L12a', ('H1', 'H4'): 'L12b', ('H2', 'H3'): 'L12b', ('H2', 'H4'): 'L12a', ('H3', 'H1'): 'L12a', ('H3', 'H2'): 'L12b', ('H4', 'H1'): 'L12b', ('H4', 'H2'): 'L12a'}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "★ 两条成员都承载了不同主机对的流量（分流成立）",
+      "ok": true,
+      "detail": "{('H1', 'H3'): 'L12a', ('H1', 'H4'): 'L12b', ('H2', 'H3'): 'L12b', ('H2', 'H4'): 'L12a', ('H3', 'H1'): 'L12a', ('H3', 'H2'): 'L12b', ('H4', 'H1'): 'L12b', ('H4', 'H2'): 'L12a'}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "实测分流映射与稳定哈希预期一致（4/4）",
+      "ok": true,
+      "detail": "实测={('H1', 'H3'): 'L12a', ('H1', 'H4'): 'L12b', ('H2', 'H3'): 'L12b', ('H2', 'H4'): 'L12a', ('H3', 'H1'): 'L12a', ('H3', 'H2'): 'L12b', ('H4', 'H1'): 'L12b', ('H4', 'H2'): 'L12a'} 预期={('H1', 'H3'): 'L12a', ('H1', 'H4'): 'L12b', ('H2', 'H3'): 'L12b', ('H2', 'H4'): 'L12a', ('H3', 'H1'): 'L12a', ('H3', 'H2'): 'L12b', ('H4', 'H1'): 'L12b', ('H4', 'H2'): 'L12a'}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "两成员累计帧数均 > 0",
+      "ok": true,
+      "detail": "A={'flood': 4, 'total': 8, 'unicast': 4} B={'flood': 4, 'total': 8, 'unicast': 4}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "[A1 分流后] 计数守恒 L12.total=16 == L12a+L12b=16",
+      "ok": true,
+      "detail": "L12={'flood': 8, 'total': 16, 'unicast': 8} A={'flood': 4, 'total': 8, 'unicast': 4} B={'flood': 4, 'total': 8, 'unicast': 4}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "[A1 分流后] 泛洪/单播分量守恒",
+      "ok": true,
+      "detail": "L12={'flood': 8, 'total': 16, 'unicast': 8} A={'flood': 4, 'total': 8, 'unicast': 4} B={'flood': 4, 'total': 8, 'unicast': 4}"
+    },
+    {
+      "phase": "阶段 A1：sticky 策略下双成员分流 + 同流固定",
+      "name": "[A1 分流后] 全局成员帧总数统计一致",
+      "ok": true,
+      "detail": "{'frames_delivered': 16, 'frames_sent': 16, 'frames_undelivered': 0, 'lag_member_frames_total': 16, 'link_flood_total': 16, 'link_unicast_total': 8, 'mac_entries_total': 10, 'stale_entries': 0}"
+    },
+    {
+      "phase": "阶段 A2：清空 MAC 后泛洪经过聚合口只发一份",
+      "name": "空表首帧 H2→H4 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A2：清空 MAC 后泛洪经过聚合口只发一份",
+      "name": "H2→H4 在逻辑口 L12、L13 各 1 个泛洪副本",
+      "ok": true,
+      "detail": "{'L12': 1, 'L13': 1}"
+    },
+    {
+      "phase": "阶段 A2：清空 MAC 后泛洪经过聚合口只发一份",
+      "name": "★ 泛洪过聚合口只选一个成员（无两成员各发一份）",
+      "ok": true,
+      "detail": "traversed=[('L12a', 'flood')] member_copies={'L12a': 1}"
+    },
+    {
+      "phase": "阶段 A2：清空 MAC 后泛洪经过聚合口只发一份",
+      "name": "sticky 下该泛洪流仍走 A1 固定成员 H2→H4=L12a",
+      "ok": true,
+      "detail": "[('L12a', 'pinned')]"
+    },
+    {
+      "phase": "阶段 A2：清空 MAC 后泛洪经过聚合口只发一份",
+      "name": "[A2 泛洪后] 计数守恒 L12.total=17 == L12a+L12b=17",
+      "ok": true,
+      "detail": "L12={'flood': 9, 'total': 17, 'unicast': 8} A={'flood': 5, 'total': 9, 'unicast': 4} B={'flood': 4, 'total': 8, 'unicast': 4}"
+    },
+    {
+      "phase": "阶段 A2：清空 MAC 后泛洪经过聚合口只发一份",
+      "name": "[A2 泛洪后] 泛洪/单播分量守恒",
+      "ok": true,
+      "detail": "L12={'flood': 9, 'total': 17, 'unicast': 8} A={'flood': 5, 'total': 9, 'unicast': 4} B={'flood': 4, 'total': 8, 'unicast': 4}"
+    },
+    {
+      "phase": "阶段 A2：清空 MAC 后泛洪经过聚合口只发一份",
+      "name": "[A2 泛洪后] 全局成员帧总数统计一致",
+      "ok": true,
+      "detail": "{'frames_delivered': 17, 'frames_sent': 17, 'frames_undelivered': 0, 'lag_member_frames_total': 17, 'link_flood_total': 18, 'link_unicast_total': 8, 'mac_entries_total': 3, 'stale_entries': 0}"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "成员 toggle 返回 kind=member/aggregate=L12/up=False",
+      "ok": true,
+      "detail": "{'aggregate': 'L12', 'aggregate_up': True, 'aggregate_was_up': True, 'event': '聚合成员 L12a 已拔下；聚合口 L12 仍在线，经过 L12 的帧全部改走剩余成员 L12b；生成树与 MAC 表仍按聚合口 L12 工作', 'kind': 'member', 'lag_policy': 'sticky', 'lag_rebalanced': [], 'link_id': 'L12a', 'stale_count': 0, 'tree_changed': False, 'tree_links': ['L12', 'L13'], 'up': False}"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "拔一条成员后聚合口仍 up、tree_changed=False",
+      "ok": true,
+      "detail": "{'aggregate': 'L12', 'aggregate_up': True, 'aggregate_was_up': True, 'event': '聚合成员 L12a 已拔下；聚合口 L12 仍在线，经过 L12 的帧全部改走剩余成员 L12b；生成树与 MAC 表仍按聚合口 L12 工作', 'kind': 'member', 'lag_policy': 'sticky', 'lag_rebalanced': [], 'link_id': 'L12a', 'stale_count': 0, 'tree_changed': False, 'tree_links': ['L12', 'L13'], 'up': False}"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "生成树保持 {L12,L13}（仍按同一个聚合口）",
+      "ok": true,
+      "detail": "['L12', 'L13']"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "快照中 L12 聚合行 up+in_tree；L12a down、L12b up；active=[L12b]",
+      "ok": true,
+      "detail": "{'a': 'SW1', 'a_name': 'S1 根桥', 'b': 'SW2', 'b_name': 'S2', 'cost': 1, 'id': 'L12', 'in_tree': True, 'is_aggregate': True, 'kind': 'aggregate', 'members': [{'id': 'L12a', 'name': 'L12 聚合成员 A（S1↔S2 并行线）', 'stats': {'flood': 5, 'total': 9, 'unicast': 4}, 'up': False}, {'id': 'L12b', 'name': 'L12 聚合成员 "
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "单线态 H1→H3 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "★ 拔 L12a 后 H1→H3 经 L12 的帧全部走剩余成员 L12b",
+      "ok": true,
+      "detail": "[('L12b', 'failover')]"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "单线态 H1→H4 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "★ 拔 L12a 后 H1→H4 经 L12 的帧全部走剩余成员 L12b",
+      "ok": true,
+      "detail": "[('L12b', 'pinned')]"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "单线态 H2→H3 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "★ 拔 L12a 后 H2→H3 经 L12 的帧全部走剩余成员 L12b",
+      "ok": true,
+      "detail": "[('L12b', 'pinned')]"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "单线态 H2→H4 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "★ 拔 L12a 后 H2→H4 经 L12 的帧全部走剩余成员 L12b",
+      "ok": true,
+      "detail": "[('L12b', 'failover')]"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "单线态 H3→H1 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "★ 拔 L12a 后 H3→H1 经 L12 的帧全部走剩余成员 L12b",
+      "ok": true,
+      "detail": "[('L12b', 'failover')]"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "单线态 H3→H2 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "★ 拔 L12a 后 H3→H2 经 L12 的帧全部走剩余成员 L12b",
+      "ok": true,
+      "detail": "[('L12b', 'pinned')]"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "单线态 H4→H1 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "★ 拔 L12a 后 H4→H1 经 L12 的帧全部走剩余成员 L12b",
+      "ok": true,
+      "detail": "[('L12b', 'pinned')]"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "单线态 H4→H2 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "★ 拔 L12a 后 H4→H2 经 L12 的帧全部走剩余成员 L12b",
+      "ok": true,
+      "detail": "[('L12b', 'failover')]"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "至少 4 条原主成员为 L12a 的流记录 failover 选路事件（sticky 临时切换）",
+      "ok": true,
+      "detail": "failover_events=4"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "★ 拔线后 L12a 帧数冻结（不再有帧走它）",
+      "ok": true,
+      "detail": "before=9 after=9"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "MAC 表端口只可能是聚合口 L12，绝不出现成员 id L12a/L12b",
+      "ok": true,
+      "detail": "[('SW1', 'H1'), ('SW1', 'H2'), ('SW1', 'L12'), ('SW1', 'L12'), ('SW2', 'L12'), ('SW2', 'L12'), ('SW2', 'H3'), ('SW2', 'H4'), ('SW3', 'L13'), ('SW3', 'L13')]"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "单线期间学到的 L12 聚合表项全部 fresh（STP/MAC 仍按同一聚合口）",
+      "ok": true,
+      "detail": "[('0:03', 'fresh', None), ('0:04', 'fresh', None), ('0:01', 'fresh', None), ('0:02', 'fresh', None)]"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "[A3 单线] 计数守恒 L12.total=25 == L12a+L12b=25",
+      "ok": true,
+      "detail": "L12={'flood': 13, 'total': 25, 'unicast': 12} A={'flood': 5, 'total': 9, 'unicast': 4} B={'flood': 8, 'total': 16, 'unicast': 8}"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "[A3 单线] 泛洪/单播分量守恒",
+      "ok": true,
+      "detail": "L12={'flood': 13, 'total': 25, 'unicast': 12} A={'flood': 5, 'total': 9, 'unicast': 4} B={'flood': 8, 'total': 16, 'unicast': 8}"
+    },
+    {
+      "phase": "阶段 A3：拔下成员 L12a —— 聚合口仍在线，全部流量走 L12b",
+      "name": "[A3 单线] 全局成员帧总数统计一致",
+      "ok": true,
+      "detail": "{'frames_delivered': 25, 'frames_sent': 25, 'frames_undelivered': 0, 'lag_member_frames_total': 25, 'link_flood_total': 26, 'link_unicast_total': 12, 'mac_entries_total': 10, 'stale_entries': 0}"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "接回成员返回 up=True、聚合 active 恢复两成员",
+      "ok": true,
+      "detail": "{'aggregate': 'L12', 'aggregate_up': True, 'aggregate_was_up': True, 'event': '聚合成员 L12a 已接回（聚合口 L12 现有 2 条在线成员）；按「留在原成员」策略，已有流保持原主成员，接回成员仅参与新流分配', 'kind': 'member', 'lag_policy': 'sticky', 'lag_rebalanced': [], 'link_id': 'L12a', 'stale_count': 0, 'tree_changed': False, 'tree_links': ['L12', 'L13'], 'up': True}"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "sticky 策略接回不触发重分（lag_rebalanced 为空）",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "接回后树仍为 {L12,L13}",
+      "ok": true,
+      "detail": "['L12', 'L13']"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "★ sticky 接回后旧流 H1→H3 回到原成员 L12a",
+      "ok": true,
+      "detail": "home=L12a used=['L12a'] err=None"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "★ sticky 接回后旧流 H1→H4 回到原成员 L12b",
+      "ok": true,
+      "detail": "home=L12b used=['L12b'] err=None"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "★ sticky 接回后旧流 H2→H3 回到原成员 L12b",
+      "ok": true,
+      "detail": "home=L12b used=['L12b'] err=None"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "★ sticky 接回后旧流 H2→H4 回到原成员 L12a",
+      "ok": true,
+      "detail": "home=L12a used=['L12a'] err=None"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "★ sticky 接回后旧流 H3→H1 回到原成员 L12a",
+      "ok": true,
+      "detail": "home=L12a used=['L12a'] err=None"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "★ sticky 接回后旧流 H3→H2 回到原成员 L12b",
+      "ok": true,
+      "detail": "home=L12b used=['L12b'] err=None"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "★ sticky 接回后旧流 H4→H1 回到原成员 L12b",
+      "ok": true,
+      "detail": "home=L12b used=['L12b'] err=None"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "★ sticky 接回后旧流 H4→H2 回到原成员 L12a",
+      "ok": true,
+      "detail": "home=L12a used=['L12a'] err=None"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "8 条已有流在 sticky 接回后全部留在原成员（0 迁移）",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H3→H5 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H3→H5 经 L12 恰好一个成员",
+      "ok": true,
+      "detail": "['L12a']"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H3→H6 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H3→H6 经 L12 恰好一个成员",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H4→H5 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H4→H5 经 L12 恰好一个成员",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H4→H6 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H4→H6 经 L12 恰好一个成员",
+      "ok": true,
+      "detail": "['L12a']"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H5→H3 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H5→H3 经 L12 恰好一个成员",
+      "ok": true,
+      "detail": "['L12a']"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H6→H3 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H6→H3 经 L12 恰好一个成员",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H5→H4 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H5→H4 经 L12 恰好一个成员",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H6→H4 送达且仅收 1 次",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流 H6→H4 经 L12 恰好一个成员",
+      "ok": true,
+      "detail": "['L12a']"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "★ 接回的 L12a 参与新流分配（新流中出现 L12a）",
+      "ok": true,
+      "detail": "used={'L12a', 'L12b'} pins={('H3', 'H5'): 'L12a', ('H3', 'H6'): 'L12b', ('H4', 'H5'): 'L12b', ('H4', 'H6'): 'L12a', ('H5', 'H3'): 'L12a', ('H6', 'H3'): 'L12b', ('H5', 'H4'): 'L12b', ('H6', 'H4'): 'L12a'}"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "新流在两条成员上均有分布（哈希分流对新流同样生效）",
+      "ok": true,
+      "detail": "{('H3', 'H5'): 'L12a', ('H3', 'H6'): 'L12b', ('H4', 'H5'): 'L12b', ('H4', 'H6'): 'L12a', ('H5', 'H3'): 'L12a', ('H6', 'H3'): 'L12b', ('H5', 'H4'): 'L12b', ('H6', 'H4'): 'L12a'}"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "[A4 接回后] 计数守恒 L12.total=41 == L12a+L12b=41",
+      "ok": true,
+      "detail": "L12={'flood': 17, 'total': 41, 'unicast': 24} A={'flood': 7, 'total': 17, 'unicast': 10} B={'flood': 10, 'total': 24, 'unicast': 14}"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "[A4 接回后] 泛洪/单播分量守恒",
+      "ok": true,
+      "detail": "L12={'flood': 17, 'total': 41, 'unicast': 24} A={'flood': 7, 'total': 17, 'unicast': 10} B={'flood': 10, 'total': 24, 'unicast': 14}"
+    },
+    {
+      "phase": "阶段 A4：sticky 接回 L12a —— 旧流回原成员，接回成员参与新流",
+      "name": "[A4 接回后] 全局成员帧总数统计一致",
+      "ok": true,
+      "detail": "{'frames_delivered': 41, 'frames_sent': 41, 'frames_undelivered': 0, 'lag_member_frames_total': 41, 'link_flood_total': 34, 'link_unicast_total': 28, 'mac_entries_total': 18, 'stale_entries': 0}"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "拔第一条时聚合口仍在线（靠 L12b）",
+      "ok": true,
+      "detail": "{'aggregate': 'L12', 'aggregate_up': True, 'aggregate_was_up': True, 'event': '聚合成员 L12a 已拔下；聚合口 L12 仍在线，经过 L12 的帧全部改走剩余成员 L12b；生成树与 MAC 表仍按聚合口 L12 工作', 'kind': 'member', 'lag_policy': 'sticky', 'lag_rebalanced': [], 'link_id': 'L12a', 'stale_count': 0, 'tree_changed': False, 'tree_links': ['L12', 'L13'], 'up': False}"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "★ 两条全断时 toggle 返回 aggregate_up=False、tree_changed=True",
+      "ok": true,
+      "detail": "{'aggregate': 'L12', 'aggregate_up': False, 'aggregate_was_up': True, 'event': '聚合成员 L12b 已拔下，且另一成员也不在线；聚合口 L12 两条成员全断，判为断开，转发树重算', 'kind': 'member', 'lag_policy': 'sticky', 'lag_rebalanced': [], 'link_id': 'L12b', 'stale_count': 8, 'tree_changed': True, 'tree_links': ['L13', 'L23'], 'up': False}"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "★ 双线全断后转发树重算为 {L13,L23}",
+      "ok": true,
+      "detail": "['L13', 'L23']"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "快照中 L12 行 up=False/in_tree=False；lag active=[]",
+      "ok": true,
+      "detail": "{'a': 'SW1', 'a_name': 'S1 根桥', 'b': 'SW2', 'b_name': 'S2', 'cost': 1, 'id': 'L12', 'in_tree': False, 'is_aggregate': True, 'kind': 'aggregate', 'members': [{'id': 'L12a', 'name': 'L12 聚合成员 A（S1↔S2 并行"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "双线全断后 H1→H3 经 L13+L23 改道送达且仅收 1 次",
+      "ok": true,
+      "detail": "delivered=True accept=1 err=None"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "改道路径含 L13、L23，不含聚合口 L12/成员",
+      "ok": true,
+      "detail": "主机 H1 → S1 根桥 → L13 → S3 → L23 → S2 → 主机 H3"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "改道帧不产生任何成员线副本",
+      "ok": true,
+      "detail": "{}"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "改道帧在逻辑口 L13/L23 上有副本且目标路径经过 S3/S2",
+      "ok": true,
+      "detail": "flood={'L13': 1, 'L23': 1} route=主机 H1 → S1 根桥 → L13 → S3 → L23 → S2 → 主机 H3"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "MAC 表中 L12 表项全部标失效，原因点明两成员全断",
+      "ok": true,
+      "detail": "[('0:03', 'stale', '聚合口 L12 的全部成员（L12a, L12b）均已拔下，聚合口 L12 逻辑端口 down'), ('0:04', 'stale', '聚合口 L12 的全部成员（L12a, L12b）均已拔下，聚合口 L12 逻辑端口 down'), ('0:02', 'stale', '聚合口 L12 的全部成员（L12a, L12b）均已拔下，聚合口 L12 逻辑端口 down'), ('0:05', 'stale', '聚合口 L12 的全部成员（L12a, L12b）均已拔下，聚合口 L12 逻辑端口 down'), ('0:06', 'stale', '聚合口 L12 的全部成员（L12a, L12b）均已拔下，聚合口 L12 逻辑端口 down')]"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "[A5 全断] 计数守恒 L12.total=41 == L12a+L12b=41",
+      "ok": true,
+      "detail": "L12={'flood': 17, 'total': 41, 'unicast': 24} A={'flood': 7, 'total': 17, 'unicast': 10} B={'flood': 10, 'total': 24, 'unicast': 14}"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "[A5 全断] 泛洪/单播分量守恒",
+      "ok": true,
+      "detail": "L12={'flood': 17, 'total': 41, 'unicast': 24} A={'flood': 7, 'total': 17, 'unicast': 10} B={'flood': 10, 'total': 24, 'unicast': 14}"
+    },
+    {
+      "phase": "阶段 A5：L12a/L12b 双线全断 —— L12 才判断开，树重算改道",
+      "name": "[A5 全断] 全局成员帧总数统计一致",
+      "ok": true,
+      "detail": "{'frames_delivered': 42, 'frames_sent': 42, 'frames_undelivered': 0, 'lag_member_frames_total': 41, 'link_flood_total': 36, 'link_unicast_total': 28, 'mac_entries_total': 18, 'stale_entries': 7}"
+    },
+    {
+      "phase": "阶段 A6：接回两成员恢复 + API 错误处理",
+      "name": "两成员接回后树恢复 {L12,L13}、聚合 active 两成员",
+      "ok": true,
+      "detail": "['L12', 'L13']"
+    },
+    {
+      "phase": "阶段 A6：接回两成员恢复 + API 错误处理",
+      "name": "恢复后 H1→H3 重新经聚合口（sticky 主成员 L12a）送达",
+      "ok": true,
+      "detail": "members=['L12a'] delivered=True"
+    },
+    {
+      "phase": "阶段 A6：接回两成员恢复 + API 错误处理",
+      "name": "[A6 恢复] 计数守恒 L12.total=42 == L12a+L12b=42",
+      "ok": true,
+      "detail": "L12={'flood': 17, 'total': 42, 'unicast': 25} A={'flood': 7, 'total': 18, 'unicast': 11} B={'flood': 10, 'total': 24, 'unicast': 14}"
+    },
+    {
+      "phase": "阶段 A6：接回两成员恢复 + API 错误处理",
+      "name": "[A6 恢复] 泛洪/单播分量守恒",
+      "ok": true,
+      "detail": "L12={'flood': 17, 'total': 42, 'unicast': 25} A={'flood': 7, 'total': 18, 'unicast': 11} B={'flood': 10, 'total': 24, 'unicast': 14}"
+    },
+    {
+      "phase": "阶段 A6：接回两成员恢复 + API 错误处理",
+      "name": "[A6 恢复] 全局成员帧总数统计一致",
+      "ok": true,
+      "detail": "{'frames_delivered': 43, 'frames_sent': 43, 'frames_undelivered': 0, 'lag_member_frames_total': 42, 'link_flood_total': 36, 'link_unicast_total': 29, 'mac_entries_total': 18, 'stale_entries': 0}"
+    },
+    {
+      "phase": "阶段 A6：接回两成员恢复 + API 错误处理",
+      "name": "未知链路/成员 id 返回 404",
+      "ok": true,
+      "detail": "status=404"
+    },
+    {
+      "phase": "阶段 A6：接回两成员恢复 + API 错误处理",
+      "name": "非法聚合策略返回 400",
+      "ok": true,
+      "detail": "status=400"
+    },
+    {
+      "phase": "阶段 A6：接回两成员恢复 + API 错误处理",
+      "name": "健康检查仍正常",
+      "ok": true,
+      "detail": "{'ok': True, 'service': 'vlan-ring-drill', 'status': 'running'}"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "reset 后策略回到默认 rebalance、计数清空",
+      "ok": true,
+      "detail": "policy=rebalance sent=0"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "显式设置 rebalance",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 建流 H1→H3 送达一次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 建流 H1→H4 送达一次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 建流 H2→H3 送达一次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 建流 H2→H4 送达一次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 建流 H3→H1 送达一次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 建流 H3→H2 送达一次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 建流 H4→H1 送达一次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 建流 H4→H2 送达一次",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 初始分流 4/4",
+      "ok": true,
+      "detail": "{('H1', 'H3'): 'L12a', ('H1', 'H4'): 'L12b', ('H2', 'H3'): 'L12b', ('H2', 'H4'): 'L12a', ('H3', 'H1'): 'L12a', ('H3', 'H2'): 'L12b', ('H4', 'H1'): 'L12b', ('H4', 'H2'): 'L12a'}"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 断线期 H1→H3 全走 L12b 且送达",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 断线期 H1→H4 全走 L12b 且送达",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 断线期 H2→H3 全走 L12b 且送达",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 断线期 H2→H4 全走 L12b 且送达",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 断线期 H3→H1 全走 L12b 且送达",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 断线期 H3→H2 全走 L12b 且送达",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 断线期 H4→H1 全走 L12b 且送达",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 断线期 H4→H2 全走 L12b 且送达",
+      "ok": true,
+      "detail": "['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "rebalance 下断线期 8 条流的固定表均已重钉到存活成员 L12b",
+      "ok": true,
+      "detail": "{('H1', 'H3'): 'L12b', ('H1', 'H4'): 'L12b', ('H2', 'H3'): 'L12b', ('H2', 'H4'): 'L12b', ('H3', 'H1'): 'L12b', ('H3', 'H2'): 'L12b', ('H4', 'H1'): 'L12b', ('H4', 'H2'): 'L12b'}"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "★ rebalance 接回动作返回重分清单且至少 1 条旧流迁移",
+      "ok": true,
+      "detail": "changed=[{'aggregate': 'L12', 'dst_mac': 'AA:BB:CC:00:00:03', 'new_member': 'L12a', 'old_member': 'L12b', 'src_mac': 'AA:BB:CC:00:00:01'}, {'aggregate': 'L12', 'dst_mac': 'AA:BB:CC:00:00:04', 'new_member': 'L12a', 'old_member': 'L12b', 'src_mac': 'AA:BB:CC:00:00:02'}, {'aggregate': 'L12', 'dst_mac': 'AA:BB:CC:00:00:01', 'new_member': 'L12a', 'old_member': 'L12b', 'src_mac': 'AA:BB:CC:00:00:03'}, {'aggregate': 'L12', 'dst_mac': 'AA:BB:CC:00:00:02', 'new_member': 'L12a', 'old_member': 'L12b', 'src_mac': 'AA:BB:CC:00:00:04'}]"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "★ 确定性结果：4 条原哈希属 L12a 的旧流从 L12b 重分回接回的 L12a",
+      "ok": true,
+      "detail": "got=[('0:01', '0:03', 'L12b', 'L12a'), ('0:02', '0:04', 'L12b', 'L12a'), ('0:03', '0:01', 'L12b', 'L12a'), ('0:04', '0:02', 'L12b', 'L12a')] expected_pairs=[('H1', 'H3'), ('H2', 'H4'), ('H3', 'H1'), ('H4', 'H2')]"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "重分后流固定表回到哈希均衡映射（4/4）",
+      "ok": true,
+      "detail": "{('H1', 'H3'): 'L12a', ('H1', 'H4'): 'L12b', ('H2', 'H3'): 'L12b', ('H2', 'H4'): 'L12a', ('H3', 'H1'): 'L12a', ('H3', 'H2'): 'L12b', ('H4', 'H1'): 'L12b', ('H4', 'H2'): 'L12a'}"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 重分后旧流 H1→H3 实际成员与新固定表一致（L12a）",
+      "ok": true,
+      "detail": "used=L12a pin=L12a"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 重分后旧流 H1→H4 实际成员与新固定表一致（L12b）",
+      "ok": true,
+      "detail": "used=L12b pin=L12b"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 重分后旧流 H2→H3 实际成员与新固定表一致（L12b）",
+      "ok": true,
+      "detail": "used=L12b pin=L12b"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 重分后旧流 H2→H4 实际成员与新固定表一致（L12a）",
+      "ok": true,
+      "detail": "used=L12a pin=L12a"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 重分后旧流 H3→H1 实际成员与新固定表一致（L12a）",
+      "ok": true,
+      "detail": "used=L12a pin=L12a"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 重分后旧流 H3→H2 实际成员与新固定表一致（L12b）",
+      "ok": true,
+      "detail": "used=L12b pin=L12b"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 重分后旧流 H4→H1 实际成员与新固定表一致（L12b）",
+      "ok": true,
+      "detail": "used=L12b pin=L12b"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 重分后旧流 H4→H2 实际成员与新固定表一致（L12a）",
+      "ok": true,
+      "detail": "used=L12a pin=L12a"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "★ 接回的 L12a 确实承载了被重分的已有流（4 条）",
+      "ok": true,
+      "detail": "[('H1', 'H3'), ('H2', 'H4'), ('H3', 'H1'), ('H4', 'H2')]"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 新流 H3→H5 送达且经 L12 一个成员",
+      "ok": true,
+      "detail": "members=['L12a']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 新流 H3→H6 送达且经 L12 一个成员",
+      "ok": true,
+      "detail": "members=['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 新流 H4→H5 送达且经 L12 一个成员",
+      "ok": true,
+      "detail": "members=['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 新流 H4→H6 送达且经 L12 一个成员",
+      "ok": true,
+      "detail": "members=['L12a']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 新流 H5→H3 送达且经 L12 一个成员",
+      "ok": true,
+      "detail": "members=['L12a']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 新流 H6→H3 送达且经 L12 一个成员",
+      "ok": true,
+      "detail": "members=['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 新流 H5→H4 送达且经 L12 一个成员",
+      "ok": true,
+      "detail": "members=['L12b']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "B 新流 H6→H4 送达且经 L12 一个成员",
+      "ok": true,
+      "detail": "members=['L12a']"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "rebalance 下新流同样在两条成员间分流",
+      "ok": true,
+      "detail": "{'L12a', 'L12b'}"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "均衡状态下手动「立即重分」迁移数为 0（接口可用）",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "[B 重分场景] 计数守恒 L12.total=32 == L12a+L12b=32",
+      "ok": true,
+      "detail": "L12={'flood': 8, 'total': 32, 'unicast': 24} A={'flood': 4, 'total': 12, 'unicast': 8} B={'flood': 4, 'total': 20, 'unicast': 16}"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "[B 重分场景] 泛洪/单播分量守恒",
+      "ok": true,
+      "detail": "L12={'flood': 8, 'total': 32, 'unicast': 24} A={'flood': 4, 'total': 12, 'unicast': 8} B={'flood': 4, 'total': 20, 'unicast': 16}"
+    },
+    {
+      "phase": "阶段 B：rebalance 策略下接回后重分已有流，接回成员参与新旧流",
+      "name": "[B 重分场景] 全局成员帧总数统计一致",
+      "ok": true,
+      "detail": "{'frames_delivered': 32, 'frames_sent': 32, 'frames_undelivered': 0, 'lag_member_frames_total': 32, 'link_flood_total': 16, 'link_unicast_total': 28, 'mac_entries_total': 18, 'stale_entries': 0}"
+    },
+    {
+      "phase": "阶段 C：最终计数、守恒与证据落盘",
+      "name": "[最终] 计数守恒 L12.total=32 == L12a+L12b=32",
+      "ok": true,
+      "detail": "L12={'flood': 8, 'total': 32, 'unicast': 24} A={'flood': 4, 'total': 12, 'unicast': 8} B={'flood': 4, 'total': 20, 'unicast': 16}"
+    },
+    {
+      "phase": "阶段 C：最终计数、守恒与证据落盘",
+      "name": "[最终] 泛洪/单播分量守恒",
+      "ok": true,
+      "detail": "L12={'flood': 8, 'total': 32, 'unicast': 24} A={'flood': 4, 'total': 12, 'unicast': 8} B={'flood': 4, 'total': 20, 'unicast': 16}"
+    },
+    {
+      "phase": "阶段 C：最终计数、守恒与证据落盘",
+      "name": "[最终] 全局成员帧总数统计一致",
+      "ok": true,
+      "detail": "{'frames_delivered': 32, 'frames_sent': 32, 'frames_undelivered': 0, 'lag_member_frames_total': 32, 'link_flood_total': 16, 'link_unicast_total': 28, 'mac_entries_total': 18, 'stale_entries': 0}"
+    },
+    {
+      "phase": "阶段 C：最终计数、守恒与证据落盘",
+      "name": "最终树为 {L12,L13}（B 场景结束时成员均在线）",
+      "ok": true,
+      "detail": "['L12', 'L13']"
+    },
+    {
+      "phase": "阶段 C：最终计数、守恒与证据落盘",
+      "name": "全程无帧记录错误（每帧目标恰好一次由内核守卫）",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "frames": [
+    {
+      "tag": "A1-首遍",
+      "seq": 1,
+      "id": "F0001-c254b2",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12a → S2 → 主机 H3"
+    },
+    {
+      "tag": "A1-重复",
+      "seq": 2,
+      "id": "F0002-cddc35",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12a → S2 → 主机 H3"
+    },
+    {
+      "tag": "A1-首遍",
+      "seq": 3,
+      "id": "F0003-5e978c",
+      "src": "H1",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12b → S2 → 主机 H4"
+    },
+    {
+      "tag": "A1-重复",
+      "seq": 4,
+      "id": "F0004-50298a",
+      "src": "H1",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12b → S2 → 主机 H4"
+    },
+    {
+      "tag": "A1-首遍",
+      "seq": 5,
+      "id": "F0005-ce34ea",
+      "src": "H2",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12b → S2 → 主机 H3"
+    },
+    {
+      "tag": "A1-重复",
+      "seq": 6,
+      "id": "F0006-8d00d5",
+      "src": "H2",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12b → S2 → 主机 H3"
+    },
+    {
+      "tag": "A1-首遍",
+      "seq": 7,
+      "id": "F0007-dcf337",
+      "src": "H2",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12a → S2 → 主机 H4"
+    },
+    {
+      "tag": "A1-重复",
+      "seq": 8,
+      "id": "F0008-9e9a36",
+      "src": "H2",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12a → S2 → 主机 H4"
+    },
+    {
+      "tag": "A1-首遍",
+      "seq": 9,
+      "id": "F0009-884868",
+      "src": "H3",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H3 → S2 → L12a → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "A1-重复",
+      "seq": 10,
+      "id": "F0010-4b4470",
+      "src": "H3",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H3 → S2 → L12a → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "A1-首遍",
+      "seq": 11,
+      "id": "F0011-1b487e",
+      "src": "H3",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H3 → S2 → L12b → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "A1-重复",
+      "seq": 12,
+      "id": "F0012-a5e253",
+      "src": "H3",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H3 → S2 → L12b → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "A1-首遍",
+      "seq": 13,
+      "id": "F0013-67bbee",
+      "src": "H4",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H4 → S2 → L12b → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "A1-重复",
+      "seq": 14,
+      "id": "F0014-360e4d",
+      "src": "H4",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H4 → S2 → L12b → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "A1-首遍",
+      "seq": 15,
+      "id": "F0015-372616",
+      "src": "H4",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H4 → S2 → L12a → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "A1-重复",
+      "seq": 16,
+      "id": "F0016-4fcdf1",
+      "src": "H4",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H4 → S2 → L12a → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "A2-空表泛洪",
+      "seq": 17,
+      "id": "F0017-03029a",
+      "src": "H2",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12a → S2 → 主机 H4"
+    },
+    {
+      "tag": "A3-单线下",
+      "seq": 18,
+      "id": "F0018-5ad7e6",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12b → S2 → 主机 H3"
+    },
+    {
+      "tag": "A3-单线下",
+      "seq": 19,
+      "id": "F0019-697051",
+      "src": "H1",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12b → S2 → 主机 H4"
+    },
+    {
+      "tag": "A3-单线下",
+      "seq": 20,
+      "id": "F0020-b5601c",
+      "src": "H2",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12b → S2 → 主机 H3"
+    },
+    {
+      "tag": "A3-单线下",
+      "seq": 21,
+      "id": "F0021-68faf4",
+      "src": "H2",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12b → S2 → 主机 H4"
+    },
+    {
+      "tag": "A3-单线下",
+      "seq": 22,
+      "id": "F0022-b9a196",
+      "src": "H3",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H3 → S2 → L12b → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "A3-单线下",
+      "seq": 23,
+      "id": "F0023-d14270",
+      "src": "H3",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H3 → S2 → L12b → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "A3-单线下",
+      "seq": 24,
+      "id": "F0024-f2a1cf",
+      "src": "H4",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H4 → S2 → L12b → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "A3-单线下",
+      "seq": 25,
+      "id": "F0025-09d2ef",
+      "src": "H4",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H4 → S2 → L12b → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "A4-sticky接回",
+      "seq": 26,
+      "id": "F0026-f4486b",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12a → S2 → 主机 H3"
+    },
+    {
+      "tag": "A4-sticky接回",
+      "seq": 27,
+      "id": "F0027-ab9e6a",
+      "src": "H1",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12b → S2 → 主机 H4"
+    },
+    {
+      "tag": "A4-sticky接回",
+      "seq": 28,
+      "id": "F0028-1f4501",
+      "src": "H2",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12b → S2 → 主机 H3"
+    },
+    {
+      "tag": "A4-sticky接回",
+      "seq": 29,
+      "id": "F0029-9a09c2",
+      "src": "H2",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12a → S2 → 主机 H4"
+    },
+    {
+      "tag": "A4-sticky接回",
+      "seq": 30,
+      "id": "F0030-22c4b5",
+      "src": "H3",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H3 → S2 → L12a → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "A4-sticky接回",
+      "seq": 31,
+      "id": "F0031-e03cdf",
+      "src": "H3",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H3 → S2 → L12b → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "A4-sticky接回",
+      "seq": 32,
+      "id": "F0032-9cdc75",
+      "src": "H4",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H4 → S2 → L12b → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "A4-sticky接回",
+      "seq": 33,
+      "id": "F0033-caab66",
+      "src": "H4",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H4 → S2 → L12a → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "A4-新流",
+      "seq": 34,
+      "id": "F0034-34a2c9",
+      "src": "H3",
+      "dst": "H5",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H3 → S2 → L12a → S1 根桥 → L13 → S3 → 主机 H5"
+    },
+    {
+      "tag": "A4-新流",
+      "seq": 35,
+      "id": "F0035-8ee626",
+      "src": "H3",
+      "dst": "H6",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H3 → S2 → L12b → S1 根桥 → L13 → S3 → 主机 H6"
+    },
+    {
+      "tag": "A4-新流",
+      "seq": 36,
+      "id": "F0036-e9cd6a",
+      "src": "H4",
+      "dst": "H5",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H4 → S2 → L12b → S1 根桥 → L13 → S3 → 主机 H5"
+    },
+    {
+      "tag": "A4-新流",
+      "seq": 37,
+      "id": "F0037-6bd1ab",
+      "src": "H4",
+      "dst": "H6",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H4 → S2 → L12a → S1 根桥 → L13 → S3 → 主机 H6"
+    },
+    {
+      "tag": "A4-新流",
+      "seq": 38,
+      "id": "F0038-84bc13",
+      "src": "H5",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1,
+        "L13": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H5 → S3 → L13 → S1 根桥 → L12a → S2 → 主机 H3"
+    },
+    {
+      "tag": "A4-新流",
+      "seq": 39,
+      "id": "F0039-0d0d61",
+      "src": "H6",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1,
+        "L13": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H6 → S3 → L13 → S1 根桥 → L12b → S2 → 主机 H3"
+    },
+    {
+      "tag": "A4-新流",
+      "seq": 40,
+      "id": "F0040-e16cf5",
+      "src": "H5",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1,
+        "L13": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H5 → S3 → L13 → S1 根桥 → L12b → S2 → 主机 H4"
+    },
+    {
+      "tag": "A4-新流",
+      "seq": 41,
+      "id": "F0041-055fda",
+      "src": "H6",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1,
+        "L13": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H6 → S3 → L13 → S1 根桥 → L12a → S2 → 主机 H4"
+    },
+    {
+      "tag": "A5-全断改道",
+      "seq": 42,
+      "id": "F0042-7e5cdc",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L13": 1,
+        "L23": 1
+      },
+      "unicast": {},
+      "member_copies": {},
+      "l12_members": [],
+      "route": "主机 H1 → S1 根桥 → L13 → S3 → L23 → S2 → 主机 H3"
+    },
+    {
+      "tag": "A6-恢复",
+      "seq": 43,
+      "id": "F0043-7b2587",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12a → S2 → 主机 H3"
+    },
+    {
+      "tag": "B-建流",
+      "seq": 1,
+      "id": "F0001-63a04f",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12a → S2 → 主机 H3"
+    },
+    {
+      "tag": "B-建流",
+      "seq": 2,
+      "id": "F0002-87c877",
+      "src": "H1",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12b → S2 → 主机 H4"
+    },
+    {
+      "tag": "B-建流",
+      "seq": 3,
+      "id": "F0003-c01425",
+      "src": "H2",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12b → S2 → 主机 H3"
+    },
+    {
+      "tag": "B-建流",
+      "seq": 4,
+      "id": "F0004-938b4a",
+      "src": "H2",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12a → S2 → 主机 H4"
+    },
+    {
+      "tag": "B-建流",
+      "seq": 5,
+      "id": "F0005-5890e2",
+      "src": "H3",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H3 → S2 → L12a → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "B-建流",
+      "seq": 6,
+      "id": "F0006-cd3598",
+      "src": "H3",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H3 → S2 → L12b → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "B-建流",
+      "seq": 7,
+      "id": "F0007-02c8ec",
+      "src": "H4",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H4 → S2 → L12b → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "B-建流",
+      "seq": 8,
+      "id": "F0008-55f20b",
+      "src": "H4",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H4 → S2 → L12a → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "B-断线期",
+      "seq": 9,
+      "id": "F0009-02aaab",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12b → S2 → 主机 H3"
+    },
+    {
+      "tag": "B-断线期",
+      "seq": 10,
+      "id": "F0010-f72f3c",
+      "src": "H1",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12b → S2 → 主机 H4"
+    },
+    {
+      "tag": "B-断线期",
+      "seq": 11,
+      "id": "F0011-2d6a23",
+      "src": "H2",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12b → S2 → 主机 H3"
+    },
+    {
+      "tag": "B-断线期",
+      "seq": 12,
+      "id": "F0012-e5aaca",
+      "src": "H2",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12b → S2 → 主机 H4"
+    },
+    {
+      "tag": "B-断线期",
+      "seq": 13,
+      "id": "F0013-eb2c63",
+      "src": "H3",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H3 → S2 → L12b → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "B-断线期",
+      "seq": 14,
+      "id": "F0014-a16ccf",
+      "src": "H3",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H3 → S2 → L12b → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "B-断线期",
+      "seq": 15,
+      "id": "F0015-2747a3",
+      "src": "H4",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H4 → S2 → L12b → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "B-断线期",
+      "seq": 16,
+      "id": "F0016-a4d13e",
+      "src": "H4",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H4 → S2 → L12b → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "B-重分后旧流",
+      "seq": 17,
+      "id": "F0017-7bf342",
+      "src": "H1",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12a → S2 → 主机 H3"
+    },
+    {
+      "tag": "B-重分后旧流",
+      "seq": 18,
+      "id": "F0018-7b3c9a",
+      "src": "H1",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H1 → S1 根桥 → L12b → S2 → 主机 H4"
+    },
+    {
+      "tag": "B-重分后旧流",
+      "seq": 19,
+      "id": "F0019-a57e2d",
+      "src": "H2",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12b → S2 → 主机 H3"
+    },
+    {
+      "tag": "B-重分后旧流",
+      "seq": 20,
+      "id": "F0020-e6a2af",
+      "src": "H2",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H2 → S1 根桥 → L12a → S2 → 主机 H4"
+    },
+    {
+      "tag": "B-重分后旧流",
+      "seq": 21,
+      "id": "F0021-0ed0ab",
+      "src": "H3",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H3 → S2 → L12a → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "B-重分后旧流",
+      "seq": 22,
+      "id": "F0022-611186",
+      "src": "H3",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H3 → S2 → L12b → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "B-重分后旧流",
+      "seq": 23,
+      "id": "F0023-e9f110",
+      "src": "H4",
+      "dst": "H1",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H4 → S2 → L12b → S1 根桥 → 主机 H1"
+    },
+    {
+      "tag": "B-重分后旧流",
+      "seq": 24,
+      "id": "F0024-417f55",
+      "src": "H4",
+      "dst": "H2",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H4 → S2 → L12a → S1 根桥 → 主机 H2"
+    },
+    {
+      "tag": "B-新流",
+      "seq": 25,
+      "id": "F0025-0b42f8",
+      "src": "H3",
+      "dst": "H5",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H3 → S2 → L12a → S1 根桥 → L13 → S3 → 主机 H5"
+    },
+    {
+      "tag": "B-新流",
+      "seq": 26,
+      "id": "F0026-d35724",
+      "src": "H3",
+      "dst": "H6",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H3 → S2 → L12b → S1 根桥 → L13 → S3 → 主机 H6"
+    },
+    {
+      "tag": "B-新流",
+      "seq": 27,
+      "id": "F0027-f5c713",
+      "src": "H4",
+      "dst": "H5",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H4 → S2 → L12b → S1 根桥 → L13 → S3 → 主机 H5"
+    },
+    {
+      "tag": "B-新流",
+      "seq": 28,
+      "id": "F0028-b0b1e1",
+      "src": "H4",
+      "dst": "H6",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {
+        "L12": 1,
+        "L13": 1
+      },
+      "unicast": {},
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H4 → S2 → L12a → S1 根桥 → L13 → S3 → 主机 H6"
+    },
+    {
+      "tag": "B-新流",
+      "seq": 29,
+      "id": "F0029-c1a9d7",
+      "src": "H5",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1,
+        "L13": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H5 → S3 → L13 → S1 根桥 → L12a → S2 → 主机 H3"
+    },
+    {
+      "tag": "B-新流",
+      "seq": 30,
+      "id": "F0030-009729",
+      "src": "H6",
+      "dst": "H3",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1,
+        "L13": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H6 → S3 → L13 → S1 根桥 → L12b → S2 → 主机 H3"
+    },
+    {
+      "tag": "B-新流",
+      "seq": 31,
+      "id": "F0031-555132",
+      "src": "H5",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1,
+        "L13": 1
+      },
+      "member_copies": {
+        "L12b": 1
+      },
+      "l12_members": [
+        "L12b"
+      ],
+      "route": "主机 H5 → S3 → L13 → S1 根桥 → L12b → S2 → 主机 H4"
+    },
+    {
+      "tag": "B-新流",
+      "seq": 32,
+      "id": "F0032-035478",
+      "src": "H6",
+      "dst": "H4",
+      "delivered": true,
+      "accept_count": 1,
+      "flood": {},
+      "unicast": {
+        "L12": 1,
+        "L13": 1
+      },
+      "member_copies": {
+        "L12a": 1
+      },
+      "l12_members": [
+        "L12a"
+      ],
+      "route": "主机 H6 → S3 → L13 → S1 根桥 → L12a → S2 → 主机 H4"
+    }
+  ],
+  "link_final": [
+    {
+      "id": "L12",
+      "name": "S1↔S2 聚合口（成员 L12a + L12b）",
+      "kind": "aggregate",
+      "up": true,
+      "in_tree": true,
+      "roles": {
+        "SW1": "DESIGNATED",
+        "SW2": "ROOT"
+      },
+      "flood": 8,
+      "total": 32,
+      "unicast": 24
+    },
+    {
+      "id": "L12a",
+      "name": "L12 聚合成员 A（S1↔S2 并行线）",
+      "kind": "member",
+      "aggregate": "L12",
+      "up": true,
+      "flood": 4,
+      "total": 12,
+      "unicast": 8
+    },
+    {
+      "id": "L12b",
+      "name": "L12 聚合成员 B（S1↔S2 并行线）",
+      "kind": "member",
+      "aggregate": "L12",
+      "up": true,
+      "flood": 4,
+      "total": 20,
+      "unicast": 16
+    },
+    {
+      "id": "L13",
+      "name": "S1↔S3 互联线",
+      "kind": "single",
+      "up": true,
+      "in_tree": true,
+      "roles": {
+        "SW1": "DESIGNATED",
+        "SW3": "ROOT"
+      },
+      "flood": 8,
+      "total": 12,
+      "unicast": 4
+    },
+    {
+      "id": "L23",
+      "name": "S2↔S3 环回备用线",
+      "kind": "single",
+      "up": true,
+      "in_tree": false,
+      "roles": {
+        "SW2": "DESIGNATED",
+        "SW3": "BLOCKING"
+      },
+      "flood": 0,
+      "total": 0,
+      "unicast": 0
+    }
+  ],
+  "lag_final": {
+    "aggregates": [
+      {
+        "active_members": [
+          "L12a",
+          "L12b"
+        ],
+        "id": "L12",
+        "member_stats": {
+          "L12a": {
+            "flood": 4,
+            "total": 12,
+            "unicast": 8
+          },
+          "L12b": {
+            "flood": 4,
+            "total": 20,
+            "unicast": 16
+          }
+        },
+        "members": [
+          "L12a",
+          "L12b"
+        ],
+        "name": "S1↔S2 聚合口（成员 L12a + L12b）",
+        "pins": [
+          {
+            "aggregate": "L12",
+            "dst_host": "H3",
+            "dst_host_name": "主机 H3",
+            "dst_mac": "AA:BB:CC:00:00:03",
+            "frames": 3,
+            "member": "L12a",
+            "member_up": true,
+            "src_host": "H1",
+            "src_host_name": "主机 H1",
+            "src_mac": "AA:BB:CC:00:00:01"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H4",
+            "dst_host_name": "主机 H4",
+            "dst_mac": "AA:BB:CC:00:00:04",
+            "frames": 3,
+            "member": "L12b",
+            "member_up": true,
+            "src_host": "H1",
+            "src_host_name": "主机 H1",
+            "src_mac": "AA:BB:CC:00:00:01"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H3",
+            "dst_host_name": "主机 H3",
+            "dst_mac": "AA:BB:CC:00:00:03",
+            "frames": 3,
+            "member": "L12b",
+            "member_up": true,
+            "src_host": "H2",
+            "src_host_name": "主机 H2",
+            "src_mac": "AA:BB:CC:00:00:02"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H4",
+            "dst_host_name": "主机 H4",
+            "dst_mac": "AA:BB:CC:00:00:04",
+            "frames": 3,
+            "member": "L12a",
+            "member_up": true,
+            "src_host": "H2",
+            "src_host_name": "主机 H2",
+            "src_mac": "AA:BB:CC:00:00:02"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H1",
+            "dst_host_name": "主机 H1",
+            "dst_mac": "AA:BB:CC:00:00:01",
+            "frames": 3,
+            "member": "L12a",
+            "member_up": true,
+            "src_host": "H3",
+            "src_host_name": "主机 H3",
+            "src_mac": "AA:BB:CC:00:00:03"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H2",
+            "dst_host_name": "主机 H2",
+            "dst_mac": "AA:BB:CC:00:00:02",
+            "frames": 3,
+            "member": "L12b",
+            "member_up": true,
+            "src_host": "H3",
+            "src_host_name": "主机 H3",
+            "src_mac": "AA:BB:CC:00:00:03"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H5",
+            "dst_host_name": "主机 H5",
+            "dst_mac": "AA:BB:CC:00:00:05",
+            "frames": 1,
+            "member": "L12a",
+            "member_up": true,
+            "src_host": "H3",
+            "src_host_name": "主机 H3",
+            "src_mac": "AA:BB:CC:00:00:03"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H6",
+            "dst_host_name": "主机 H6",
+            "dst_mac": "AA:BB:CC:00:00:06",
+            "frames": 1,
+            "member": "L12b",
+            "member_up": true,
+            "src_host": "H3",
+            "src_host_name": "主机 H3",
+            "src_mac": "AA:BB:CC:00:00:03"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H1",
+            "dst_host_name": "主机 H1",
+            "dst_mac": "AA:BB:CC:00:00:01",
+            "frames": 3,
+            "member": "L12b",
+            "member_up": true,
+            "src_host": "H4",
+            "src_host_name": "主机 H4",
+            "src_mac": "AA:BB:CC:00:00:04"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H2",
+            "dst_host_name": "主机 H2",
+            "dst_mac": "AA:BB:CC:00:00:02",
+            "frames": 3,
+            "member": "L12a",
+            "member_up": true,
+            "src_host": "H4",
+            "src_host_name": "主机 H4",
+            "src_mac": "AA:BB:CC:00:00:04"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H5",
+            "dst_host_name": "主机 H5",
+            "dst_mac": "AA:BB:CC:00:00:05",
+            "frames": 1,
+            "member": "L12b",
+            "member_up": true,
+            "src_host": "H4",
+            "src_host_name": "主机 H4",
+            "src_mac": "AA:BB:CC:00:00:04"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H6",
+            "dst_host_name": "主机 H6",
+            "dst_mac": "AA:BB:CC:00:00:06",
+            "frames": 1,
+            "member": "L12a",
+            "member_up": true,
+            "src_host": "H4",
+            "src_host_name": "主机 H4",
+            "src_mac": "AA:BB:CC:00:00:04"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H3",
+            "dst_host_name": "主机 H3",
+            "dst_mac": "AA:BB:CC:00:00:03",
+            "frames": 1,
+            "member": "L12a",
+            "member_up": true,
+            "src_host": "H5",
+            "src_host_name": "主机 H5",
+            "src_mac": "AA:BB:CC:00:00:05"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H4",
+            "dst_host_name": "主机 H4",
+            "dst_mac": "AA:BB:CC:00:00:04",
+            "frames": 1,
+            "member": "L12b",
+            "member_up": true,
+            "src_host": "H5",
+            "src_host_name": "主机 H5",
+            "src_mac": "AA:BB:CC:00:00:05"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H3",
+            "dst_host_name": "主机 H3",
+            "dst_mac": "AA:BB:CC:00:00:03",
+            "frames": 1,
+            "member": "L12b",
+            "member_up": true,
+            "src_host": "H6",
+            "src_host_name": "主机 H6",
+            "src_mac": "AA:BB:CC:00:00:06"
+          },
+          {
+            "aggregate": "L12",
+            "dst_host": "H4",
+            "dst_host_name": "主机 H4",
+            "dst_mac": "AA:BB:CC:00:00:04",
+            "frames": 1,
+            "member": "L12a",
+            "member_up": true,
+            "src_host": "H6",
+            "src_host_name": "主机 H6",
+            "src_mac": "AA:BB:CC:00:00:06"
+          }
+        ],
+        "stats": {
+          "flood": 8,
+          "total": 32,
+          "unicast": 24
+        },
+        "up": true
+      }
+    ],
+    "policies": [
+      "rebalance",
+      "sticky"
+    ],
+    "policy": "rebalance"
+  },
+  "final_stats": {
+    "frames_delivered": 32,
+    "frames_sent": 32,
+    "frames_undelivered": 0,
+    "lag_member_frames_total": 32,
+    "link_flood_total": 16,
+    "link_unicast_total": 28,
+    "mac_entries_total": 18,
+    "stale_entries": 0
+  },
+  "final_tree": [
+    "L12",
+    "L13"
+  ]
+}

@@ -27,6 +27,36 @@ from typing import Any, Deque, Dict, List, Optional, Set, Tuple
 from . import topology as topo
 from .tree import TreePlan, compute_tree, ROLE_ROOT, ROLE_DESIGNATED, ROLE_BLOCKING
 
+# 聚合口接回成员后的两种流分配策略：
+#   rebalance：接回后按当前在线成员对【全部已有流】重新哈希（允许旧流改走新成员）
+#   sticky   ：已有流固定在首次分配的“主成员”，成员故障时临时切到存活成员，
+#              原成员接回后旧流回到原成员；接回的成员只参与新流分配
+LAG_POLICY_REBALANCE = "rebalance"
+LAG_POLICY_STICKY = "sticky"
+LAG_POLICIES = (LAG_POLICY_REBALANCE, LAG_POLICY_STICKY)
+
+LAG_REASON_CN = {
+    "pinned": "命中流固定成员（状态未变）",
+    "new-hash": "新流按源/目的 MAC 哈希分配",
+    "failover": "原固定成员离线，临时切换到存活成员（不改变主成员记录）",
+    "failover-repin": "重分模式下原成员离线，该流已重钉到存活成员",
+    "rebalanced": "接回/手动重分后按哈希重新分配",
+}
+
+
+def flow_member_hash(agg_id: str, src_mac: str, dst_mac: str) -> int:
+    """稳定的 32 位 FNV-1a 哈希：同一 (聚合口, 源 MAC, 目的 MAC) 永远同值。
+
+    不依赖 Python 进程的哈希随机化（PYTHONHASHSEED 不影响本函数），
+    因此核对脚本与页面看到的分流结果可复现。
+    """
+    data = f"{agg_id}|{src_mac.upper()}|{dst_mac.upper()}".encode("utf-8")
+    h = 0x811C9DC5
+    for b in data:
+        h ^= b
+        h = (h * 0x01000193) & 0xFFFFFFFF
+    return h
+
 # ---------------------------------------------------------------------------
 # 数据结构
 # ---------------------------------------------------------------------------
@@ -95,6 +125,9 @@ class FrameRecord:
     accept_count: int = 0
     flood_link_copies: Dict[str, int] = field(default_factory=dict)
     unicast_link_copies: Dict[str, int] = field(default_factory=dict)
+    # 按【物理成员链路】统计的副本（仅聚合口交叉处有值，如 {"L12a": 1}）；
+    # 逻辑口计数 flood/unicast_link_copies 仍按聚合口 id "L12" 记一份。
+    member_link_copies: Dict[str, int] = field(default_factory=dict)
     tree_links_at_send: List[str] = field(default_factory=list)
     error: Optional[str] = None
 
@@ -117,6 +150,7 @@ class FrameRecord:
             "accept_count": self.accept_count,
             "flood_link_copies": self.flood_link_copies,
             "unicast_link_copies": self.unicast_link_copies,
+            "member_link_copies": self.member_link_copies,
             "tree_links_at_send": self.tree_links_at_send,
             "error": self.error,
         }
@@ -136,19 +170,122 @@ class Network:
 
     def reset(self) -> None:
         with self._lock:
+            # 逻辑链路状态（L12 为聚合口，其 up 由成员状态派生并在拔插时同步）
             self.link_up: Dict[str, bool] = {l.id: True for l in topo.LINKS}
+            # 聚合口成员物理线状态（仅 L12a/L12b）
+            self.member_up: Dict[str, bool] = {m.id: True for m in topo.MEMBER_LINKS}
             self.mac_tables: Dict[str, Dict[str, MacEntry]] = {
                 s.id: {} for s in topo.SWITCHES
             }
+            # 计数同时覆盖逻辑链路（L12 聚合口）与成员线（L12a/L12b）：
+            # 每次经聚合口转发，逻辑口与实际成员各 +1，故
+            # L12.total == L12a.total + L12b.total 恒成立。
             self.link_stats: Dict[str, Dict[str, int]] = {
-                l.id: {"flood": 0, "unicast": 0, "total": 0} for l in topo.LINKS
+                l.id: {"flood": 0, "unicast": 0, "total": 0} for l in topo.ALL_LINKS
             }
             self.frames: Deque[FrameRecord] = deque(maxlen=200)
             self.frame_seq = 0
             self.tree: TreePlan = compute_tree(self.link_up)
             self.total_sent = 0
             self.total_delivered = 0
-            self.last_event: Optional[str] = "初始拓扑已加载：三台交换机成环，根桥 SW1"
+            # 聚合口流分配：(agg_id, src_mac, dst_mac) -> 主成员 id
+            # sticky 模式下这是“home 成员”，故障切换不改写它；
+            # rebalance 模式下故障切换/接回重分会改写它。
+            self.lag_pins: Dict[Tuple[str, str, str], str] = {}
+            # 每条流经过聚合口的帧数（用于页面流分配表）
+            self.lag_flow_frames: Dict[Tuple[str, str, str], int] = {}
+            # 接回成员时的流处理策略，可由页面/API 切换
+            self.lag_policy: str = LAG_POLICY_REBALANCE
+            self.last_event: Optional[str] = (
+                "初始拓扑已加载：三台交换机成环，根桥 SW1；"
+                "L12 为 L12a+L12b 双成员聚合口（默认接回即重分策略）"
+            )
+
+    # ----- 聚合口（LAG）选路 ------------------------------------------------
+
+    def link_is_up(self, link_id: str) -> bool:
+        """任意链路 id（逻辑口/聚合口/成员线/普通线）的在线状态。"""
+        if link_id in topo.AGG_OF_MEMBER:
+            return bool(self.member_up.get(link_id, False))
+        if link_id in topo.MEMBERS_OF_AGG:
+            return any(self.member_up.get(m.id, False) for m in topo.MEMBERS_OF_AGG[link_id])
+        return bool(self.link_up.get(link_id, False))
+
+    def active_members(self, agg_id: str) -> List[str]:
+        return [m.id for m in topo.MEMBERS_OF_AGG.get(agg_id, [])
+                if self.member_up.get(m.id, False)]
+
+    def pick_lag_member(
+        self, agg_id: str, src_mac: str, dst_mac: str
+    ) -> Tuple[Optional[str], str]:
+        """为一条经过聚合口的帧选择实际承载成员。
+
+        返回 (成员 id 或 None[聚合口全断], 决策原因)。
+        不变量：成员状态不变时，同一 (agg, src MAC, dst MAC) 恒选同一成员。
+        """
+        key = (agg_id, src_mac.upper(), dst_mac.upper())
+        all_members = [m.id for m in topo.MEMBERS_OF_AGG.get(agg_id, [])]
+        active = [m for m in all_members if self.member_up.get(m, False)]
+        if not active:
+            return None, "agg-down"
+
+        pin = self.lag_pins.get(key)
+        if pin is not None and pin in active:
+            return pin, "pinned"
+
+        idx = flow_member_hash(*key) % len(active)
+        chosen = active[idx]
+        if pin is None:
+            # 新流：哈希分配并记录主成员
+            self.lag_pins[key] = chosen
+            return chosen, "new-hash"
+
+        # 主成员已离线（本拓扑每个聚合口恰有 2 成员，此时 active 只剩一条）
+        if self.lag_policy == LAG_POLICY_REBALANCE:
+            # 重分模式：把该流重钉到存活成员，接回时再统一重哈希
+            self.lag_pins[key] = chosen
+            return chosen, "failover-repin"
+        # sticky 模式：保留 home pin，本次临时走存活成员
+        return chosen, "failover"
+
+    def rebalance_lag(self, agg_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        """按当前在线成员对已记录的流重新哈希，返回发生成员变更的流清单。"""
+        aggs = [agg_id] if agg_id else list(topo.MEMBERS_OF_AGG.keys())
+        changed: List[Dict[str, Any]] = []
+        for aid in aggs:
+            active = self.active_members(aid)
+            if not active:
+                continue
+            for key, old_member in list(self.lag_pins.items()):
+                if key[0] != aid:
+                    continue
+                new_member = active[flow_member_hash(*key) % len(active)]
+                if new_member != old_member:
+                    self.lag_pins[key] = new_member
+                    changed.append({
+                        "aggregate": aid,
+                        "src_mac": key[1],
+                        "dst_mac": key[2],
+                        "old_member": old_member,
+                        "new_member": new_member,
+                    })
+        return changed
+
+    def set_lag_policy(self, policy: str) -> Dict[str, Any]:
+        with self._lock:
+            if policy not in LAG_POLICIES:
+                raise ValueError(f"未知聚合策略 {policy!r}，可选：{LAG_POLICIES}")
+            self.lag_policy = policy
+            rebalanced: List[Dict[str, Any]] = []
+            if policy == LAG_POLICY_REBALANCE:
+                # 切到“重分”立即对现有流执行一次再均衡
+                rebalanced = self.rebalance_lag()
+            self.last_event = (
+                f"L12 聚合口接回策略已切换为「{'重分已有流' if policy == LAG_POLICY_REBALANCE else '已有流留在原成员'}」"
+                + (f"；立即重分使 {len(rebalanced)} 条流改走成员" if rebalanced else "")
+            )
+            return {"policy": policy, "rebalanced_count": len(rebalanced),
+                    "rebalanced": rebalanced, "event": self.last_event}
 
     # ----- 树 / 表项有效性 -------------------------------------------------
 
@@ -174,11 +311,20 @@ class Network:
                 return False, None
             return True, f"接入端口 {port} 不属于交换机 {sw_id}"
 
-        # 互联端口
+        # 互联端口（MAC 表中只可能是逻辑链路 id：聚合口 L12 或普通线 L13/L23）
         if port not in topo.LINK_BY_ID:
             return True, f"未知端口 {port}"
         link = topo.LINK_BY_ID[port]
-        if not self.link_up.get(port, False):
+        if not self.link_is_up(port):
+            if port in topo.MEMBERS_OF_AGG:
+                down = [m.id for m in topo.MEMBERS_OF_AGG[port]
+                        if not self.member_up.get(m.id, False)]
+                return True, (
+                    f"聚合口 {port} 的全部成员（{', '.join(down)}）均已拔下，"
+                    f"聚合口 {port} 逻辑端口 down"
+                )
+            if port in topo.AGG_OF_MEMBER:
+                return True, f"聚合成员线 {port} 已拔线（所属聚合口仍由其他成员承载）"
             return True, f"互联线 {port} 已拔线（端口 down）"
         role = tree.role_of(sw_id, port)
         if role == ROLE_BLOCKING:
@@ -246,13 +392,86 @@ class Network:
 
     def toggle_link(self, link_id: str, up: Optional[bool] = None) -> Dict[str, Any]:
         with self._lock:
+            # ---- 聚合成员线（L12a / L12b）：独立拔插，不改变逻辑树结构 ----
+            if link_id in topo.AGG_OF_MEMBER:
+                agg_id = topo.AGG_OF_MEMBER[link_id]
+                if up is None:
+                    self.member_up[link_id] = not self.member_up[link_id]
+                else:
+                    self.member_up[link_id] = bool(up)
+                member_on = self.member_up[link_id]
+                agg_was_up = self.link_up[agg_id]
+                self.link_up[agg_id] = any(
+                    self.member_up[m.id] for m in topo.MEMBERS_OF_AGG[agg_id]
+                )
+                rebalanced: List[Dict[str, Any]] = []
+                if member_on and self.lag_policy == LAG_POLICY_REBALANCE:
+                    # 接回且策略为“重分”：立即按两成员重新哈希已有流
+                    rebalanced = self.rebalance_lag(agg_id)
+                old_tree = set(self.tree.tree_links)
+                new_tree = self.recompute_tree()
+                changed = old_tree != set(new_tree.tree_links)
+                stale = self.stale_entries()
+                if member_on:
+                    event = (
+                        f"聚合成员 {link_id} 已接回（聚合口 {agg_id} 现有 "
+                        f"{len(self.active_members(agg_id))} 条在线成员）；"
+                        + ("已按「重分」策略重新均衡已有流 "
+                           f"{len(rebalanced)} 条，接回成员参与新流分配"
+                           if self.lag_policy == LAG_POLICY_REBALANCE else
+                           "按「留在原成员」策略，已有流保持原主成员，"
+                           "接回成员仅参与新流分配")
+                    )
+                else:
+                    survivors = self.active_members(agg_id)
+                    if survivors:
+                        event = (
+                            f"聚合成员 {link_id} 已拔下；聚合口 {agg_id} 仍在线，"
+                            f"经过 {agg_id} 的帧全部改走剩余成员 {survivors[0]}；"
+                            f"生成树与 MAC 表仍按聚合口 {agg_id} 工作"
+                        )
+                    else:
+                        event = (
+                            f"聚合成员 {link_id} 已拔下，且另一成员也不在线；"
+                            f"聚合口 {agg_id} 两条成员全断，判为断开，转发树重算"
+                        )
+                self.last_event = event
+                return {
+                    "link_id": link_id,
+                    "kind": "member",
+                    "aggregate": agg_id,
+                    "up": member_on,
+                    "aggregate_up": self.link_up[agg_id],
+                    "aggregate_was_up": agg_was_up,
+                    "tree_changed": changed,
+                    "tree_links": sorted(new_tree.tree_links),
+                    "stale_count": len(stale),
+                    "lag_policy": self.lag_policy,
+                    "lag_rebalanced": rebalanced,
+                    "event": event,
+                }
+
+            # ---- 逻辑链路（L12 聚合口整体 / L13 / L23 普通线）----
             if link_id not in topo.LINK_BY_ID:
                 raise KeyError(link_id)
             old_tree = set(self.tree.tree_links)
-            if up is None:
-                self.link_up[link_id] = not self.link_up[link_id]
+            rebalanced = []
+            if link_id in topo.MEMBERS_OF_AGG:
+                # 对聚合口整体拔插：等价于把其所有成员置为同一状态
+                if up is None:
+                    target = not self.link_up[link_id]
+                else:
+                    target = bool(up)
+                for m in topo.MEMBERS_OF_AGG[link_id]:
+                    self.member_up[m.id] = target
+                self.link_up[link_id] = target
+                if target and self.lag_policy == LAG_POLICY_REBALANCE:
+                    rebalanced = self.rebalance_lag(link_id)
             else:
-                self.link_up[link_id] = bool(up)
+                if up is None:
+                    self.link_up[link_id] = not self.link_up[link_id]
+                else:
+                    self.link_up[link_id] = bool(up)
             new_tree = self.recompute_tree()
             changed = old_tree != set(new_tree.tree_links)
             stale = self.stale_entries()
@@ -260,13 +479,16 @@ class Network:
                 f"互联线 {link_id} 已{'接回' if self.link_up[link_id] else '拔下'}；"
                 f"转发树{'发生变化' if changed else '保持不变'}，"
                 f"当前失效 MAC 表项 {len(stale)} 条（保留未删）"
+                + (f"；聚合口重分 {len(rebalanced)} 条流" if rebalanced else "")
             )
             return {
                 "link_id": link_id,
+                "kind": "aggregate" if link_id in topo.MEMBERS_OF_AGG else "single",
                 "up": self.link_up[link_id],
                 "tree_changed": changed,
                 "tree_links": sorted(new_tree.tree_links),
                 "stale_count": len(stale),
+                "lag_rebalanced": rebalanced,
                 "event": self.last_event,
             }
 
@@ -339,35 +561,47 @@ class Network:
             def learn(sw_id: str, ingress_port: str) -> MacEntry:
                 table = self.mac_tables[sw_id]
                 mac = rec.src_mac
+                # 从聚合成员口进入时，MAC 表按【聚合逻辑口】学习（与真实 LAG 一致）
+                learn_port = topo.logical_port(ingress_port)
+                via_member = ingress_port if learn_port != ingress_port else None
                 e = table.get(mac)
                 if e is None:
-                    e = MacEntry(mac=mac, port=ingress_port, learned_frame=seq, last_frame=seq)
+                    e = MacEntry(mac=mac, port=learn_port, learned_frame=seq, last_frame=seq)
                     table[mac] = e
+                    action = f"学习源 MAC {mac} → 端口 {learn_port}"
+                    if via_member:
+                        action += f"（帧从聚合口 {learn_port} 的成员 {via_member} 进入，按聚合口记录）"
                     log({
                         "type": "learn",
                         "switch": sw_id,
                         "switch_name": topo.SWITCH_BY_ID[sw_id].name,
                         "ingress_port": ingress_port,
+                        "learn_port": learn_port,
+                        "via_member": via_member,
                         "ingress_label": topo.port_label(sw_id, ingress_port),
                         "mac": mac,
-                        "action": f"学习源 MAC {mac} → 端口 {ingress_port}",
+                        "action": action,
                     })
                 else:
-                    changed = e.port != ingress_port
-                    e.port = ingress_port
+                    changed = e.port != learn_port
+                    e.port = learn_port
                     e.last_frame = seq
                     e.learn_count += 1
+                    action = f"刷新源 MAC {mac} → 端口 {learn_port}"
+                    if via_member:
+                        action += f"（本帧从成员 {via_member} 进入，仍记聚合口 {learn_port}）"
+                    if changed:
+                        action += "（端口已更新，旧表项被覆盖）"
                     log({
                         "type": "learn",
                         "switch": sw_id,
                         "switch_name": topo.SWITCH_BY_ID[sw_id].name,
                         "ingress_port": ingress_port,
+                        "learn_port": learn_port,
+                        "via_member": via_member,
                         "ingress_label": topo.port_label(sw_id, ingress_port),
                         "mac": mac,
-                        "action": (
-                            f"刷新源 MAC {mac} → 端口 {ingress_port}"
-                            + ("（端口已更新，旧表项被覆盖）" if changed else "")
-                        ),
+                        "action": action,
                         "port_changed": changed,
                     })
                 return e
@@ -409,50 +643,127 @@ class Network:
                     "result": ("目的主机收帧" if accepted else "收到副本但目的 MAC 不符，网卡丢弃"),
                 })
 
-            def cross_link(lid: str, from_sw: str, kind: str, chain: List[str]) -> None:
-                """chain 末尾为当前（发出）交换机的可读名；本函数把链路与
-                对端交换机追加进副本路径后继续投递。"""
-                link = topo.LINK_BY_ID[lid]
-                to_sw = topo.other_end(link, from_sw)
-                if not self.link_up.get(lid, False):
+            def cross_link(logical_id: str, from_sw: str, kind: str, chain: List[str]) -> None:
+                """经过一条【逻辑】互联端口转发。
+
+                logical_id 可能是普通线（L13/L23）或聚合口（L12）。
+                聚合口只作为一个逻辑出口：本函数按流选出唯一成员物理线，
+                因此泛洪经过聚合口也只产生一个成员副本（不会两成员各发一份）。
+                chain 末尾为当前（发出）交换机的可读名；本函数把实际承载
+                链路与对端交换机追加进副本路径后继续投递。
+                """
+                logical = topo.LINK_BY_ID[logical_id]
+                to_sw = topo.other_end(logical, from_sw)
+
+                member_id: Optional[str] = None
+                select_reason: Optional[str] = None
+                if logical.kind == "aggregate":
+                    member_id, select_reason = self.pick_lag_member(
+                        logical_id, rec.src_mac, rec.dst_mac
+                    )
+                    if member_id is None:
+                        log({
+                            "type": "link_skip", "link": logical_id, "from": from_sw,
+                            "reason": f"聚合口 {logical_id} 两个成员均已拔下，无法发送",
+                        })
+                        return
+                    flow_key = (logical_id, rec.src_mac.upper(), rec.dst_mac.upper())
+                    self.lag_flow_frames[flow_key] = self.lag_flow_frames.get(flow_key, 0) + 1
                     log({
-                        "type": "link_skip", "link": lid, "from": from_sw,
-                        "reason": "链路断开，无法发送",
+                        "type": "lag_select",
+                        "aggregate": logical_id,
+                        "member": member_id,
+                        "member_name": topo.LINK_BY_ID[member_id].name,
+                        "from_switch": from_sw,
+                        "src_mac": rec.src_mac,
+                        "dst_mac": rec.dst_mac,
+                        "flow": f"{src.name}→{dst.name}",
+                        "reason": select_reason,
+                        "reason_cn": LAG_REASON_CN.get(select_reason, select_reason or ""),
+                        "action": (
+                            f"聚合口 {logical_id} 按流 "
+                            f"{rec.src_mac} → {rec.dst_mac} 选择成员 {member_id} "
+                            f"承载本帧（{LAG_REASON_CN.get(select_reason, select_reason or '')}）"
+                        ),
                     })
-                    return
-                stats = self.link_stats[lid]
-                stats[kind] += 1
-                stats["total"] += 1
-                if kind == "flood":
-                    rec.flood_link_copies[lid] = rec.flood_link_copies.get(lid, 0) + 1
+                    physical_id = member_id
+                    physical_name = topo.LINK_BY_ID[member_id].name
                 else:
-                    rec.unicast_link_copies[lid] = rec.unicast_link_copies.get(lid, 0) + 1
+                    if not self.link_is_up(logical_id):
+                        log({
+                            "type": "link_skip", "link": logical_id, "from": from_sw,
+                            "reason": "链路断开，无法发送",
+                        })
+                        return
+                    physical_id = logical_id
+                    physical_name = logical.name
+
+                # 计数：逻辑口（L12 聚合）与实际成员（L12a/L12b）各 +1，
+                # 普通线两者相同。保证成员帧数之和 == 聚合口汇总。
+                log_stats = self.link_stats[logical_id]
+                log_stats[kind] += 1
+                log_stats["total"] += 1
+                if physical_id != logical_id:
+                    mem_stats = self.link_stats[physical_id]
+                    mem_stats[kind] += 1
+                    mem_stats["total"] += 1
+
+                if kind == "flood":
+                    rec.flood_link_copies[logical_id] = rec.flood_link_copies.get(logical_id, 0) + 1
+                else:
+                    rec.unicast_link_copies[logical_id] = rec.unicast_link_copies.get(logical_id, 0) + 1
+                if physical_id != logical_id:
+                    rec.member_link_copies[physical_id] = (
+                        rec.member_link_copies.get(physical_id, 0) + 1
+                    )
+
                 rec.traversed_links.append({
-                    "link": lid,
-                    "link_name": link.name,
+                    "link": physical_id,                 # 实际承载的物理/成员链路
+                    "link_name": physical_name,
+                    "logical_link": logical_id,         # 逻辑端口（聚合口或普通线）
+                    "aggregate": logical_id if logical.kind == "aggregate" else None,
+                    "is_aggregate_member": logical.kind == "aggregate",
+                    "member_select_reason": select_reason,
                     "from_switch": from_sw,
                     "to_switch": to_sw,
                     "kind": kind,
                     "frame_seq": seq,
                 })
+
+                if logical.kind == "aggregate":
+                    detail = (
+                        f"{'泛洪' if kind == 'flood' else '单播'}帧从 "
+                        f"{topo.SWITCH_BY_ID[from_sw].name} 经聚合口 {logical_id} "
+                        f"的成员 {physical_id} 发往 {topo.SWITCH_BY_ID[to_sw].name}；"
+                        f"聚合口 {logical_id} 与成员 {physical_id} 计数各 +1"
+                    )
+                elif kind == "flood":
+                    detail = (
+                        f"泛洪帧从 {topo.SWITCH_BY_ID[from_sw].name} 经 {logical_id} "
+                        f"发往 {topo.SWITCH_BY_ID[to_sw].name}；{logical_id} 泛洪计数 +1"
+                    )
+                else:
+                    detail = (
+                        f"单播帧从 {topo.SWITCH_BY_ID[from_sw].name} 经 {logical_id} "
+                        f"发往 {topo.SWITCH_BY_ID[to_sw].name}"
+                    )
                 log({
                     "type": "egress_link",
-                    "link": lid,
-                    "link_name": link.name,
+                    "link": logical_id,
+                    "logical_link": logical_id,
+                    "member": physical_id if physical_id != logical_id else None,
+                    "link_name": logical.name,
                     "from_switch": from_sw,
                     "to_switch": to_sw,
                     "kind": kind,
-                    "counter_after": dict(stats),
-                    "detail": (
-                        f"{'泛洪' if kind == 'flood' else '单播'}帧从 "
-                        f"{topo.SWITCH_BY_ID[from_sw].name} 经 {lid} 发往 "
-                        f"{topo.SWITCH_BY_ID[to_sw].name}；{lid} 泛洪计数 +1"
-                        if kind == "flood"
-                        else f"单播帧从 {topo.SWITCH_BY_ID[from_sw].name} 经 {lid} 发往 {topo.SWITCH_BY_ID[to_sw].name}"
+                    "counter_after": dict(log_stats),
+                    "member_counter_after": (
+                        dict(self.link_stats[physical_id]) if physical_id != logical_id else None
                     ),
+                    "detail": detail,
                 })
-                next_chain = chain + [lid, topo.SWITCH_BY_ID[to_sw].name]
-                arrive(to_sw, lid, next_chain, kind)
+                next_chain = chain + [physical_id, topo.SWITCH_BY_ID[to_sw].name]
+                arrive(to_sw, physical_id, next_chain, kind)
 
             def arrive(sw_id: str, ingress_port: str, chain: List[str], _via_kind: str) -> None:
                 guard_key = (sw_id, ingress_port)
@@ -539,14 +850,17 @@ class Network:
                     "detail": detail,
                 })
 
-                # 泛洪出口：本机所有转发端口，除入端口
+                # 泛洪出口：本机所有转发端口，除入端口。
+                # 注意入端口可能是聚合成员物理口（L12a），而树端口是聚合逻辑口
+                # （L12），需按逻辑端口归一化后排除，避免把副本从同一聚合口回发。
+                ingress_logical = topo.logical_port(ingress_port)
                 egress_ports: List[Tuple[str, str]] = []  # (port, kind-dest)
                 for h in topo.HOSTS_ON_SWITCH[sw_id]:
-                    if h.port == ingress_port:
+                    if h.port == ingress_port or h.port == ingress_logical:
                         continue
                     egress_ports.append((h.port, "host"))
                 for lid in self.tree.tree_ports_of(sw_id):
-                    if lid == ingress_port:
+                    if lid == ingress_port or lid == ingress_logical:
                         continue
                     egress_ports.append((lid, "link"))
 
@@ -609,7 +923,7 @@ class Network:
                     l.a: tree.role_of(l.a, l.id),
                     l.b: tree.role_of(l.b, l.id),
                 }
-                links_out.append({
+                row: Dict[str, Any] = {
                     "id": l.id,
                     "name": l.name,
                     "a": l.a,
@@ -617,10 +931,69 @@ class Network:
                     "a_name": topo.SWITCH_BY_ID[l.a].name,
                     "b_name": topo.SWITCH_BY_ID[l.b].name,
                     "cost": l.cost,
+                    "kind": l.kind,
                     "up": self.link_up[l.id],
                     "in_tree": l.id in tree.tree_links,
                     "roles": roles,
                     "stats": dict(self.link_stats[l.id]),
+                }
+                if l.kind == "aggregate":
+                    row["is_aggregate"] = True
+                    row["members"] = [
+                        {
+                            "id": m.id,
+                            "name": m.name,
+                            "up": self.member_up[m.id],
+                            "stats": dict(self.link_stats[m.id]),
+                        }
+                        for m in topo.MEMBERS_OF_AGG[l.id]
+                    ]
+                links_out.append(row)
+
+            member_links_out = [
+                {
+                    "id": m.id,
+                    "name": m.name,
+                    "aggregate": m.aggregate,
+                    "a": m.a,
+                    "b": m.b,
+                    "cost": m.cost,
+                    "up": self.member_up[m.id],
+                    "stats": dict(self.link_stats[m.id]),
+                }
+                for m in topo.MEMBER_LINKS
+            ]
+
+            lag_aggregates_out = []
+            for agg_id, members in topo.MEMBERS_OF_AGG.items():
+                pins_out = []
+                for (aid, src_mac, dst_mac), member in self.lag_pins.items():
+                    if aid != agg_id:
+                        continue
+                    src_host = topo.HOST_BY_MAC.get(src_mac.upper())
+                    dst_host = topo.HOST_BY_MAC.get(dst_mac.upper())
+                    pins_out.append({
+                        "aggregate": agg_id,
+                        "src_mac": src_mac,
+                        "dst_mac": dst_mac,
+                        "src_host": src_host.id if src_host else None,
+                        "dst_host": dst_host.id if dst_host else None,
+                        "src_host_name": src_host.name if src_host else src_mac,
+                        "dst_host_name": dst_host.name if dst_host else dst_mac,
+                        "member": member,
+                        "member_up": self.member_up.get(member, False),
+                        "frames": self.lag_flow_frames.get((aid, src_mac.upper(), dst_mac.upper()), 0),
+                    })
+                pins_out.sort(key=lambda p: (p["src_host"] or "", p["dst_host"] or "", p["src_mac"]))
+                lag_aggregates_out.append({
+                    "id": agg_id,
+                    "name": topo.LINK_BY_ID[agg_id].name,
+                    "up": self.link_up[agg_id],
+                    "members": [m.id for m in members],
+                    "active_members": self.active_members(agg_id),
+                    "stats": dict(self.link_stats[agg_id]),
+                    "member_stats": {m.id: dict(self.link_stats[m.id]) for m in members},
+                    "pins": pins_out,
                 })
 
             switches_out = []
@@ -666,6 +1039,12 @@ class Network:
                 "tree_path_text": self._path_text(topo.ROOT_SWITCH_ID, "SW2")
                 + " / " + self._path_text(topo.ROOT_SWITCH_ID, "SW3"),
                 "links": links_out,
+                "member_links": member_links_out,
+                "lag": {
+                    "policy": self.lag_policy,
+                    "policies": list(LAG_POLICIES),
+                    "aggregates": lag_aggregates_out,
+                },
                 "switches": switches_out,
                 "hosts": hosts_out,
                 "frames": frames,
@@ -673,8 +1052,17 @@ class Network:
                     "frames_sent": self.total_sent,
                     "frames_delivered": self.total_delivered,
                     "frames_undelivered": self.total_sent - self.total_delivered,
-                    "link_flood_total": sum(s["flood"] for s in self.link_stats.values()),
-                    "link_unicast_total": sum(s["unicast"] for s in self.link_stats.values()),
+                    # 只汇总逻辑链路：L12 聚合口计数已等于两成员之和，
+                    # 不能再把成员线加进来，否则会双倍计数。
+                    "link_flood_total": sum(
+                        self.link_stats[l.id]["flood"] for l in topo.LINKS
+                    ),
+                    "link_unicast_total": sum(
+                        self.link_stats[l.id]["unicast"] for l in topo.LINKS
+                    ),
+                    "lag_member_frames_total": sum(
+                        self.link_stats[m.id]["total"] for m in topo.MEMBER_LINKS
+                    ),
                     "stale_entries": len(self.stale_entries()),
                     "mac_entries_total": sum(len(t) for t in self.mac_tables.values()),
                 },

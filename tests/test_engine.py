@@ -8,8 +8,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from sim.engine import Network  # noqa: E402
+from sim.engine import Network, flow_member_hash  # noqa: E402
 from sim.tree import ROLE_BLOCKING  # noqa: E402
+from sim import topology as topo  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -27,6 +28,37 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 def frame(net: Network, src: str, dst: str):
     return net.send_frame(src, dst)
+
+
+DIRECT_PAIRS = [
+    ("H1", "H3"), ("H1", "H4"), ("H2", "H3"), ("H2", "H4"),
+    ("H3", "H1"), ("H3", "H2"), ("H4", "H1"), ("H4", "H2"),
+]
+EXTRA_PAIRS = [
+    ("H3", "H5"), ("H3", "H6"), ("H4", "H5"), ("H4", "H6"),
+    ("H5", "H3"), ("H6", "H3"), ("H5", "H4"), ("H6", "H4"),
+]
+CANONICAL_HOME = {
+    ("H1", "H3"): "L12a", ("H1", "H4"): "L12b",
+    ("H2", "H3"): "L12b", ("H2", "H4"): "L12a",
+    ("H3", "H1"): "L12a", ("H3", "H2"): "L12b",
+    ("H4", "H1"): "L12b", ("H4", "H2"): "L12a",
+}
+
+
+def l12_members(r) -> list:
+    return [t["link"] for t in r.traversed_links if t.get("aggregate") == "L12"]
+
+
+def assert_invariant(net: Network, tag: str) -> None:
+    l12 = net.link_stats["L12"]
+    a = net.link_stats["L12a"]
+    b = net.link_stats["L12b"]
+    check(f"[{tag}] L12.total == L12a+L12b", l12["total"] == a["total"] + b["total"],
+          f"L12={l12} A={a} B={b}")
+    check(f"[{tag}] L12 flood/unicast 分量守恒",
+          l12["flood"] == a["flood"] + b["flood"] and l12["unicast"] == a["unicast"] + b["unicast"],
+          f"L12={l12} A={a} B={b}")
 
 
 def test_initial_tree() -> None:
@@ -191,12 +223,200 @@ def test_partition_unreachable() -> None:
     check("同分量内 H3->H5 经 L23 仍送达", r2.delivered and r2.accept_count == 1)
 
 
+def test_lag_aggregate_sticky() -> None:
+    print("[6] L12 聚合口：分流/固定/泛洪一份/单线断/sticky 接回/双线全断")
+    net = Network()
+    snap = net.snapshot()
+    check("快照含两条成员线 L12a/L12b",
+          [m["id"] for m in snap["member_links"]] == ["L12a", "L12b"])
+    agg = snap["lag"]["aggregates"][0]
+    check("L12 聚合口初始两成员 active", agg["active_members"] == ["L12a", "L12b"], agg)
+    l12row = next(l for l in snap["links"] if l["id"] == "L12")
+    check("L12 逻辑行标记 aggregate 且在树", l12row["kind"] == "aggregate" and l12row["in_tree"])
+    assert_invariant(net, "初始")
+
+    net.set_lag_policy("sticky")
+    used_first = {}
+    for s, d in DIRECT_PAIRS:
+        r1 = frame(net, s, d)
+        check(f"LAG 分流 {s}->{d} 送达一次", r1.delivered and r1.accept_count == 1,
+              f"err={r1.error}")
+        m1 = l12_members(r1)
+        check(f"LAG {s}->{d} 过聚合口恰一个成员副本", len(m1) == 1 and sum(r1.member_link_copies.values()) == 1,
+              str(m1))
+        used_first[(s, d)] = m1[0]
+        r2 = frame(net, s, d)
+        m2 = l12_members(r2)
+        check(f"★ 同 MAC 流重复发送固定成员 {used_first[(s,d)]}",
+              len(m2) == 1 and m2[0] == used_first[(s, d)], f"first={m1} second={m2}")
+    check("★ 8 对主机对分流到两条成员且映射为确定性 4/4",
+          set(used_first.values()) == {"L12a", "L12b"} and used_first == CANONICAL_HOME,
+          str(used_first))
+    assert_invariant(net, "分流后")
+
+    # 清空 MAC 后泛洪经过聚合口仍只发一份
+    net.clear_mac()
+    rf = frame(net, "H2", "H4")
+    check("空表泛洪 H2->H4 送达一次", rf.delivered and rf.accept_count == 1)
+    check("泛洪在 L12/L13 各一逻辑副本",
+          rf.flood_link_copies.get("L12") == 1 and rf.flood_link_copies.get("L13") == 1,
+          rf.flood_link_copies)
+    mf = l12_members(rf)
+    check("★ 泛洪过聚合口只选一个成员且为固定成员 L12a",
+          len(mf) == 1 and mf[0] == "L12a" and rf.member_link_copies == {"L12a": 1},
+          f"{mf} {rf.member_link_copies}")
+
+    # 拔 L12a：聚合口仍在、树不变、全部走 L12b、L12a 计数冻结
+    info = net.toggle_link("L12a", False)
+    check("成员拔插返回 member/aggregate", info["kind"] == "member" and info["aggregate"] == "L12"
+          and info["up"] is False and info["aggregate_up"] is True and info["tree_changed"] is False, info)
+    check("单线后树仍为 L12+L13", set(net.tree.tree_links) == {"L12", "L13"})
+    a_frozen = net.link_stats["L12a"]["total"]
+    failover = 0
+    for s, d in DIRECT_PAIRS:
+        r = frame(net, s, d)
+        m = l12_members(r)
+        check(f"单线态 {s}->{d} 全走 L12b 且送达",
+              r.delivered and r.accept_count == 1 and len(m) == 1 and m[0] == "L12b",
+              f"{m} err={r.error}")
+        failover += sum(1 for ev in r.events if ev.get("type") == "lag_select"
+                        and ev.get("reason") == "failover")
+    check("4 条原 L12a 流产生 failover 事件", failover >= 4, f"failover={failover}")
+    check("L12a 计数冻结", net.link_stats["L12a"]["total"] == a_frozen,
+          f"{a_frozen} -> {net.link_stats['L12a']['total']}")
+    snap = net.snapshot()
+    check("MAC 表端口从不出现成员 id",
+          all(e["port"] not in ("L12a", "L12b") for sw in snap["switches"] for e in sw["mac_entries"]))
+    l12_entries = [e for sw in snap["switches"] for e in sw["mac_entries"] if e["port"] == "L12"]
+    check("单线期间 L12 聚合表项均有效", len(l12_entries) >= 3 and all(e["status"] == "fresh" for e in l12_entries),
+          str([(e["mac"][-4:], e["status"]) for e in l12_entries]))
+    assert_invariant(net, "单线")
+
+    # sticky 接回：旧流回 home；新流可使用接回成员
+    back = net.toggle_link("L12a", True)
+    check("sticky 接回不重分", back["lag_rebalanced"] == [] and back["up"] is True, back)
+    for s, d in DIRECT_PAIRS:
+        r = frame(net, s, d)
+        m = l12_members(r)
+        check(f"★ sticky 接回旧流 {s}->{d} 回原成员 {used_first[(s,d)]}",
+              len(m) == 1 and m[0] == used_first[(s, d)], f"home={used_first[(s,d)]} used={m}")
+    new_used = set()
+    for s, d in EXTRA_PAIRS:
+        r = frame(net, s, d)
+        m = l12_members(r)
+        check(f"新流 {s}->{d} 送达且过 L12 一个成员",
+              r.delivered and r.accept_count == 1 and len(m) == 1, f"{m} err={r.error}")
+        new_used.update(m)
+    check("★ 接回的 L12a 参与新流分配，且新流两成员都用到",
+          "L12a" in new_used and new_used == {"L12a", "L12b"}, str(new_used))
+    assert_invariant(net, "sticky 接回")
+
+    # 双线全断：L12 才断开，树变 {L13,L23}，改道送达
+    net.toggle_link("L12a", False)
+    d2 = net.toggle_link("L12b", False)
+    check("第二条成员拔下后聚合口 down 且树变化",
+          d2["aggregate_up"] is False and d2["tree_changed"] is True, d2)
+    check("双线全断后树为 L13+L23", set(net.tree.tree_links) == {"L13", "L23"})
+    r = frame(net, "H1", "H3")
+    check("全断后 H1->H3 经 L13+L23 送达一次",
+          r.delivered and r.accept_count == 1 and r.flood_link_copies.get("L13") == 1
+          and r.flood_link_copies.get("L23") == 1 and r.member_link_copies == {},
+          f"flood={r.flood_link_copies} members={r.member_link_copies} err={r.error}")
+    route = r.routes[0]["chain_text"] if r.routes else ""
+    check("改道路径含 L13/L23 不含 L12", "L13" in route and "L23" in route and "L12" not in route.replace("L12a", "").replace("L12b", ""), route)
+    stale_l12 = [e for sw in net.snapshot()["switches"] for e in sw["mac_entries"] if e["port"] == "L12"]
+    check("L12 表项标失效且原因含全部成员",
+          len(stale_l12) >= 1 and all(e["status"] == "stale" and "全部成员" in (e["stale_reason"] or "")
+                                       for e in stale_l12),
+          str([(e["mac"][-4:], e["stale_reason"]) for e in stale_l12]))
+    assert_invariant(net, "双线全断")
+
+    # 聚合口整体接回
+    rec = net.toggle_link("L12", True)
+    check("整体接回 L12 两成员均在线、树恢复",
+          net.link_up["L12"] is True and all(net.member_up[m] for m in ("L12a", "L12b"))
+          and set(net.tree.tree_links) == {"L12", "L13"}, rec)
+    r = frame(net, "H1", "H3")
+    m = l12_members(r)
+    check("恢复后 H1->H3 经聚合口 L12a（sticky home）送达",
+          r.delivered and len(m) == 1 and m[0] == "L12a", f"{m}")
+    assert_invariant(net, "恢复")
+
+
+def test_lag_rebalance_and_stress() -> None:
+    print("[7] L12 rebalance 接回重分 + 成员随机拔插守恒压测")
+    net = Network()  # 默认 rebalance
+    net.set_lag_policy("rebalance")
+    for s, d in DIRECT_PAIRS:
+        frame(net, s, d)
+
+    def pin_of(pair):
+        s, d = pair
+        return net.lag_pins[("L12", topo.HOST_BY_ID[s].mac.upper(), topo.HOST_BY_ID[d].mac.upper())]
+
+    home = {p: pin_of(p) for p in DIRECT_PAIRS}
+    check("rebalance 初始映射 4/4 与哈希一致", home == CANONICAL_HOME, str(home))
+
+    net.toggle_link("L12a", False)
+    for s, d in DIRECT_PAIRS:
+        r = frame(net, s, d)
+        m = l12_members(r)
+        check(f"rebalance 断线期 {s}->{d} 走 L12b", r.delivered and m == ["L12b"], str(m))
+    during = {p: pin_of(p) for p in DIRECT_PAIRS}
+    check("rebalance 断线期流重钉到 L12b", all(v == "L12b" for v in during.values()), str(during))
+
+    act = net.toggle_link("L12a", True)
+    changed = act["lag_rebalanced"]
+    check("★ 接回重分：4 条旧流 L12b->L12a",
+          len(changed) == 4
+          and all(ch["old_member"] == "L12b" and ch["new_member"] == "L12a" for ch in changed),
+          str(changed))
+    for s, d in DIRECT_PAIRS:
+        r = frame(net, s, d)
+        m = l12_members(r)
+        pin = net.lag_pins[("L12", topo.HOST_BY_ID[s].mac.upper(), topo.HOST_BY_ID[d].mac.upper())]
+        check(f"重分后 {s}->{d} 实际成员与固定表一致 {pin}", m == [pin] and r.delivered, f"used={m} pin={pin}")
+    manual = net.rebalance_lag("L12")
+    check("已均衡时手动重分 0 迁移", manual == [], str(manual))
+
+    # 随机成员拔插 + 随机主机对压测：每帧每主机至多一次、计数恒等式始终成立
+    import random
+    rng = random.Random(7)
+    hosts = ["H1", "H2", "H3", "H4", "H5", "H6"]
+    members = ["L12a", "L12b"]
+    for i in range(80):
+        if i % 5 == 0:
+            mid = rng.choice(members)
+            net.toggle_link(mid, not net.member_up[mid])
+        if i % 11 == 0:
+            net.toggle_link("L13", not net.link_up["L13"])
+        s, d = rng.sample(hosts, 2)
+        r = frame(net, s, d)
+        counts: dict = {}
+        for rc in r.receipts:
+            if rc["received_copy"]:
+                counts[rc["host_id"]] = counts.get(rc["host_id"], 0) + 1
+        dup = [h for h, c in counts.items() if c > 1]
+        check(f"LAG 压测帧 #{r.seq} {s}->{d} 无重复收帧", not dup, f"dups={dup}")
+        # 每帧经过 L12 的成员副本总数必须等于逻辑 L12 副本总数（0 或 1 个穿越）
+        l12_logical = r.flood_link_copies.get("L12", 0) + r.unicast_link_copies.get("L12", 0)
+        l12_physical = sum(r.member_link_copies.values())
+        check(f"LAG 压测帧 #{r.seq} 逻辑/成员副本数一致", l12_logical == l12_physical,
+              f"logical={l12_logical} physical={l12_physical}")
+        if i % 10 == 9:
+            assert_invariant(net, f"压测#{i}")
+        if FAIL:
+            break
+
+
 def main() -> int:
     test_initial_tree()
     test_learning_sequence_and_cut()
     test_mac_ops_and_reconnect()
     test_every_host_at_most_once()
     test_partition_unreachable()
+    test_lag_aggregate_sticky()
+    test_lag_rebalance_and_stress()
     print(f"\n结果：{PASS} 通过，{FAIL} 失败")
     return 1 if FAIL else 0
 

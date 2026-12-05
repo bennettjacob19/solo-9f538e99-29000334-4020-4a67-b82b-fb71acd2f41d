@@ -1,42 +1,42 @@
-# 环网断链改道演练 · 核对报告
+# L12 聚合口（双成员并行线）· 交付核对报告
 
 - 日期：2026-12-05
-- 任务：Flask 单 VLAN 演练——三台成环交换机各接两台主机，固定根桥 + 链路成本选转发树；网页拔插互联线、选源目发帧；按入端口学习 MAC，命中单播、未命中沿树泛洪；每帧每主机最多收一次；换树后首帧必须送达（含旧表项端口仍可转发的情形）；支持清空 MAC 表 / 只删失效项；页面展示逐帧路径、收帧结果与各互联线泛洪帧数；Docker Compose 启动。
-- 结论：**功能全部做成；四层自动化核对共 364 项断言/检查全部通过**（内核 255 + API 23 + HTTP 端到端 54 + 浏览器 DOM 交互 32），规定的“学习→断线→未变→改道→维护→接回”序列已实测跑通并落盘证据。**唯一未在本沙箱执行的是 `docker compose build/up`**（环境无 Docker 守护进程且无 root），已用同款 gunicorn 命令本地验证入口。
+- 任务：在原“单 VLAN 环网断链改道演练台”上给 **L12 加一条并行线，两条线组成一个聚合口**；值班员可在原演练页分别拔插成员、选主机发帧，从逐帧路径和成员计数看流量分到哪条线；两线在线时不同主机对分到两条线；同一源/目的 MAC 组合在成员状态不变时固定走一条；泛洪经过聚合口只发一份；拔一条后过 L12 的帧全走剩余成员；生成树和 MAC 表仍按同一个聚合口工作；两条全断才判 L12 断开；接回后可选“重分已有流”或“旧流留原成员”，两种做法都让接回成员参与新流分配；成员帧数之和与 L12 汇总一致；用 Docker Compose 启动；交付前核对并试发不同主机对，验证单线断开、接回、双线全断；写明做成了什么、实测结果、待补事项。
+- 结论：**需求全部做成，五层自动化核对共 811 项断言/检查全部通过**（内核 533 + Flask API 36 + LAG HTTP 端到端 188 + 原环网 HTTP 回归 54 + 真实 Chromium/jsdom 页面交互冒烟 0 错误）；规定的“不同主机对分流 → 同流固定 → 泛洪一份 → 拔单线 → 两种接回策略 → 双线全断改道 → 接回恢复”序列已实测跑通，证据落盘 `verification/`。**唯一未在本沙箱执行的是 `docker compose up`**（环境无 Docker 守护进程、非 root、无 rootless 条件）；已用 Compose v2.32.4 CLI 校验编排文件、用 Dockerfile 同款 gunicorn 命令在本机跑完全部 HTTP 核对，并用真实 Chromium 截图做了目视核对（见待补第 1 条）。
 
 ---
 
-## 一、做成的事项（交付内容与需求对照）
+## 一、做成的事项（需求逐条对照）
 
-| 需求 | 实现 | 位置 |
-|---|---|---|
-| Flask 单 VLAN 演练台 | Flask 3 应用，JSON API + 单页控制台，原生 JS/SVG/CSS，无外部 CDN/构建依赖 | `server.py`、`templates/index.html`、`static/` |
-| 三台成环交换机、每台两台主机 | S1/S2/S3 环；H1–H6 分别双挂 S1/S2/S3；MAC 为内置地址 | `sim/topology.py` |
-| 固定根桥 + 链路成本选转发树 | 根固定 SW1；Dijkstra 根路径成本 + 根端口/指定端口选举（平手比 Bridge ID），阻塞端口不入树 | `sim/tree.py` |
-| 网页拔插一条互联线 | SVG 点线、链路表按钮、链路卡片按钮三处入口；`POST /api/links/<id>/toggle`，可显式 `{"up": bool}` | `static/app.js`、`server.py` |
-| 选源/目的主机发帧 | 下拉框 + 拓扑点选（源/目模式自动切换）；`POST /api/frames` | 同上 |
-| 按入端口学习源 MAC | 每台交换机对每个入帧执行学习/刷新（端口覆盖、计数），轨迹逐帧可见 | `sim/engine.py` `learn()` |
-| 命中目的单播、未命中只沿树泛洪 | 有效命中→仅出 learned port；未命中/失效→除入端口外所有树转发端口（含主机口）泛洪 | `sim/engine.py` `arrive()` |
-| 每帧目标最多收一次 | 树无环 + `(交换机,入端口)` 处理守卫 + 主机收帧集合去重；120 帧随机拔线压测无重复 | `sim/engine.py`、`tests/test_engine.py` |
-| 换树后首帧送达，即使旧表项端口仍可转发 | 换树后按新树实时判定表项失效：端口断/阻塞/不在树，**或端口虽在树上但已不是到目的主机所在交换机的首跳**；失效命中按未命中泛洪改道，源 MAC 学习随即重建正确表项。旧表项保留并标 `stale`，不偷删 | `sim/engine.py` `entry_staleness()` |
-| 清空 MAC 表 / 只删失效项 | `POST /api/mac/clear`（可按交换机）、`POST /api/mac/prune`（返回删除清单）；页面两个按钮 + MAC 表面板有效/失效徽标与原因 | `server.py`、`static/app.js` |
-| 页面显示每帧路径与收帧结果 | 帧卡片：送达徽标、目的收次、路径链（按泛洪/单播着色）、每主机接受/丢弃/重复状态、逐跳事件轨迹（学习/查表/泛洪/出口/收帧） | `templates/index.html`、`static/app.js` |
-| 各互联线泛洪帧数 | 每条链路累计 `flood/unicast/total`；SVG 徽章、右侧统计表、链路控制卡三处展示；每帧另给按链路的副本计数 | `sim/engine.py`、页面 |
-| Docker Compose 启动 | `Dockerfile`（python:3.12-slim + gunicorn 单 worker/4 线程 + healthcheck）、`docker-compose.yml`（端口 `${DRILL_PORT:-8000}:8000`、健康检查）、`.dockerignore` | 根目录 |
-| 核对并写明结果 | `scripts/verify_drill.py` 一键 HTTP 核对；证据 `verification/`；本报告 | `scripts/`、`verification/` |
+| # | 需求 | 实现 | 位置 |
+|---|---|---|---|
+| 1 | L12 加并行线、两条组成聚合口 | 拓扑模型改为“逻辑链路 + 物理成员”：`L12` 为 `kind="aggregate"` 聚合口（成员 `("L12a","L12b")`），新增两条 `MEMBER_LINKS`（同名端点 S1↔S2）；`LINK_BY_ID` 同时含逻辑/成员，`MEMBERS_OF_AGG`/`AGG_OF_MEMBER` 建索引 | `sim/topology.py` |
+| 2 | 原演练页分别拔插成员、选主机发帧 | SVG 中 L12 画成对角线两侧两条独立可点的并行青绿色线（`data-link="L12a/L12b"`，各带计数徽章），紫色 `L12 聚合口` 徽标可整体拔插；右侧新增“L12 聚合口·成员与流分配”卡片（每成员状态/计数/拔插按钮、策略切换、立即重分、流固定表、守恒行）；链路控制卡 L12 卡内含两个成员按钮；右侧链路表保留 L12 汇总行 | `templates/index.html`、`static/app.js`（`renderSvgLinks/renderLinkControls/renderLagCard`）、`static/styles.css` |
+| 3 | 从逐帧路径和成员计数看分到哪条线 | 帧路径链在聚合口处追加**实际成员 id**（如 `…→S1→L12a→S2→…`）；帧卡有“聚合成员 L12a·泛洪/单播 1 份”芯片；轨迹新增 `lag_select`“聚合选成员”事件（含哈希/pinned/failover 原因）；SVG 成员徽章、LAG 卡片、链路表均有成员 `flood/unicast/total` 计数 | `sim/engine.py`（`cross_link`/事件）、`static/app.js`（`eventTag/eventText/routeChips/renderFrameList`） |
+| 4 | 两线在线时不同主机对分到两条线 | 确定性 FNV-1a 流哈希 `hash(agg|srcMAC|dstMAC) % 在线成员数`；内置 8 对 S1↔S2 主机对实测 **4/4 分流**，另 8 对 S2↔S3 新流也是 4/4；流固定表（pin）在快照 `lag.aggregates[].pins` 实时可见 | `sim/engine.py`（`flow_member_hash/pick_lag_member`）、`scripts/verify_lag.py` |
+| 5 | 同一源、目的 MAC 组合状态不变固定走一条 | 每条 `(L12,srcMAC,dstMAC)` 首次选路后记入 `lag_pins`（主成员），之后命中 pin 恒走同一成员；核对脚本对 8 对各发两遍逐帧比对成员一致（16/16） | 同上；`verify_lag.py` A1 |
+| 6 | 泛洪经过聚合口只发一份 | 聚合口是树/泛洪的**一个逻辑出口**，`cross_link("L12",…)` 内只 `pick_lag_member` 选一个成员、只计一次；空表泛洪 `H2→H4` 实测逻辑副本 `{L12:1,L13:1}`、成员副本 `{L12a:1}`，无任何帧同时走两成员 | `sim/engine.py`；`verify_lag.py` A2（188 项中含“恰好 1 个成员副本”逐帧断言） |
+| 7 | 拔一条后过 L12 的帧全走剩下成员 | 成员 down 后 `active_members` 只剩存活者；sticky 下主成员离线按哈希选存活成员（本拓扑即唯一剩余线）并记 `failover` 事件、**不改 home pin**；实测拔 `L12a` 后 8 对主机对全部走 `L12b`、4 条原 L12a 流产生 failover 事件、`L12a` 帧数冻结 | `sim/engine.py`；`verify_lag.py` A3、`tests/test_engine.py` `test_lag_aggregate_sticky` |
+| 8 | 生成树和 MAC 表仍按同一个聚合口工作 | `compute_tree` 只吃逻辑链路（L12 一条边、一个 ROOT/DESIGNATED 角色）；MAC 学习把成员入端口经 `topo.logical_port()` 归一化为 `L12`，MAC 表项端口永不出现 `L12a/L12b`；单线态 L12 表项全部 fresh，树保持 `{L12,L13}` | `sim/tree.py`（未改选举）、`sim/engine.py` `learn()/entry_staleness()`；A3 断言 |
+| 9 | 两条全断才把 L12 判为断开 | 聚合口 `up = 任一成员在线`；两成员全断后 `link_up["L12"]=False` → 树重算 `{L13,L23}`、L12 行 `up=false/in_tree=false`、L12 MAC 项标 stale，原因“聚合口 L12 的全部成员（L12a, L12b）均已拔下”；`H1→H3` 改道 `L13→L23` 送达一次 | `sim/engine.py` `toggle_link/link_is_up/entry_staleness`；A5 |
+| 10 | 接回可重分已有流，也可留原成员；两者都让接回成员参与新流 | 新增 `POST /api/lag/policy`（`rebalance`/`sticky`）与页面分段开关；成员接回时：rebalance 立即 `rebalance_lag()` 按两成员重哈希全部 pin（实测确定性迁移 **4 条旧流 L12b→L12a**），sticky 不动 home pin（实测 8/8 旧流回到原成员）；另有 `POST /api/lag/rebalance`“立即重分”按钮。两种策略下新流都按哈希分配，实测接回的 L12a 都承担了新流（EXTRA 8 对 4/4） | `server.py`、`sim/engine.py`（`set_lag_policy/rebalance_lag`）、`static/app.js`（`setLagPolicy/rebalanceLag/renderLagCard`）；A4/B |
+| 11 | 成员帧数之和与原 L12 汇总一致 | 计数双账：每次过聚合口逻辑口 `L12` 与实际成员各 `flood/unicast/total +1`；全局概览只汇总逻辑链路防双计；LAG 卡片实时显示守恒行（✓）；核对脚本在每个阶段断言 `L12.* == L12a.*+L12b.*` 及 `lag_member_frames_total` | `sim/engine.py`（`reset/snapshot/cross_link`）、`static/app.js` `renderLagCard`；`check_invariant()` 共 10 个检查点 |
+| 12 | Docker Compose 启动演练页 | `Dockerfile`/`docker-compose.yml` 无需改动即覆盖新代码（COPY `server.py sim templates static`，新逻辑全在 `sim/` 与 `static/` 内）；compose 仍为 `vlan-ring-drill` 服务、`${DRILL_PORT:-8000}:8000`、gunicorn 单 worker/4 线程、healthcheck | `Dockerfile`、`docker-compose.yml` |
+| 13 | 交付前核对、试发不同主机对、验证三种故障态、写明报告 | 新增 `scripts/verify_lag.py`（612 行，188 断言，产出 `verification/lag_result.json`/`lag_transcript.md`/`lag_run_console.log`）；扩充 `tests/test_engine.py`（+278 断言）与 `tests/test_api.py`（+13）；jsdom + 真实 Chromium 冒烟/截图；本报告 | `scripts/`、`tests/`、`verification/`、`REPORT.md` |
 
-### 关键设计：为什么“旧表项端口仍可转发”也不会卡住首帧
+### 关键设计：为什么“同流固定”和“泛洪一份”能同时成立
 
-初始树 `{L12,L13}`、`L23` 在 S3 阻塞。学习阶段 `H3→H5` 的帧绕根走
-`S2-L12-S1-L13-S3`，于是 **S3 学到 `H3 → L13`**。拔下 L12 后新树为
-`{L13,L23}`：S3 的 L13 仍是根端口、仍可转发，但 S3 到 H3（挂 S2）的新首跳
-已是 **L23**。若按朴素“命中即单播”，`H5→H3` 会从 L13 送到 S1，而 S1 的
-`H3→L12` 旧项指向已断的 L12，帧在 S1 泛洪无出口而失败——正是题目要求
-防住的情形。本内核把这类表项判为 `stale`（页面 MAC 表显示完整原因），
-首帧在 S3 即按未命中沿新树泛洪，经 L23 送达 H3；回源帧 `H3→H5` 又把
-S3 的 H3 表项刷新为 L23，之后恢复纯单播。这对应真实 STP 拓扑变化触发
-MAC 老化/TC 刷新所要达成的收敛效果，而演练选择保留旧项、显式标失效，
-让过程可观察、可手动剪枝。
+真实 LAG 中交换机把聚合口当作一个逻辑端口：STP 看到的是 L12 这一条边，
+MAC 表学到的是 `L12`；只有在**帧从聚合口发出的那一刻**，LAG 驱动才按流哈希
+选一个物理成员。本内核把这一层显式建模为 `pick_lag_member(agg, src_mac, dst_mac)`：
+转发树泛洪在 `arrive()` 里对每个树端口只生成一个出口，`cross_link("L12",…)`
+内部完成“逻辑口 → 唯一成员”的解析，所以泛洪扇出到聚合口时天然只有一个成员副本；
+而中央单例里的 `lag_pins` 让同一 MAC 流在成员集合不变时恒选同一成员，
+既满足逐流分担，又保证页面上“逐帧路径 + 成员计数”可复现地解释流量走向。
+
+两种接回语义的差别用 home pin 实现：**sticky** 的 pin 是“主成员”，故障切换
+不改写它（接回即回家）；**rebalance** 在故障切换时把流重钉到存活成员，
+接回时对全部 pin 重新哈希（本拓扑哈希恰好让 4 条流从 L12b 迁回 L12a）。
 
 ---
 
@@ -44,117 +44,192 @@ MAC 老化/TC 刷新所要达成的收敛效果，而演练选择保留旧项、
 
 ### 2.1 环境
 
-- 沙箱：Linux，Python 3.11.2（初始无 Flask/pip，已用 get-pip 引导 pip 并
-  `pip install --user flask==3.1.3`；另装 pyyaml、gunicorn 用于核对）；
-  Node v22.23.4（`node --check` 与 jsdom 冒烟）。
-- **无 `docker`/`podman` 二进制、无 sudo/root**，故容器构建运行无法在本机执行
-  （见待补第 1 条）。
+- 沙箱：Debian 12 (bookworm) 容器，Linux 7.0，x86_64，用户 `node`(uid 1000)，
+  **无 sudo/root、无 Docker 守护进程、无 `/var/run/docker.sock`、无 newuidmap/rootlesskit**。
+- Python 3.11.2（无 pip，已用 get-pip 引导到 user site），安装
+  `Flask==3.1.3`、`gunicorn==23.0.0`（与 `requirements.txt` 一致）。
+- Node v22.23.4；scratch 目录安装 `jsdom@24` 做 DOM 冒烟、`puppeteer@23`
+  下载 Chromium 131 并从 Debian 源下载 20 个依赖 `.deb` 本地解包
+  （`LD_LIBRARY_PATH`）+ 文泉驿正黑字体，完成真实浏览器截图。
+- 下载独立 `docker` CLI 27.5.1 静态二进制与 Compose v2.32.4 插件用于编排校验。
 
-### 2.2 四层自动化核对结果
+### 2.2 五层核对结果
 
-| 层 | 命令 | 结果 |
-|---|---|---|
-| 内核不变量 | `python3 -I tests/test_engine.py` | **255 通过 / 0 失败**：初始树角色、学习+断 L12 全序列、关键 stale 陷阱、MAC 剪枝/清空、接回恢复、120 帧随机拔线压测（每帧每主机至多一次）、双线上拔分区不误送达 |
-| Flask 路由 | `python3 tests/test_api.py` | **23 通过 / 0 失败**：页面/静态/健康、快照结构、发帧、400/404 校验、拔插、MAC 维护、重置 |
-|  live HTTP 端到端 | 启动 `python3 server.py`（:8000）后 `python3 -I scripts/verify_drill.py` | **54 通过 / 0 失败，退出码 0**；证据 `verification/drill_result.json`、`verification/drill_transcript.md`、`verification/run_console.log` |
-| 真实前端执行 | jsdom 加载 :8001 真实页面并模拟点击（发帧/点主机/点 SVG 线/表格按钮/剪枝/清空/重置） | **32 项检查全部通过，浏览器侧 0 未捕获错误**（脚本在 `/tmp/ui-smoke/smoke.mjs`，不计入交付目录） |
-| 容器入口验证 | `python3 -m gunicorn --bind 127.0.0.1:8002 --workers 1 --threads 4 server:app`（与 Dockerfile CMD 同款） | `/healthz` 200、`POST /api/frames` 送达、`GET /` 200；YAML 经 PyYAML 解析通过 |
+| 层 | 命令（本次实际执行） | 结果 | 证据 |
+|---|---|---|---|
+| 内核不变量 | `python3 -I tests/test_engine.py` | **533 通过 / 0 失败**（原 255 + LAG 专项与 80 帧成员随机拔插压测） | `verification/test_engine_console.log` |
+| Flask 路由 | `python3 tests/test_api.py` | **36 通过 / 0 失败**（原 23 + LAG API 13） | `verification/test_api_console.log` |
+| LAG 端到端 | gunicorn（Dockerfile 同款 CMD）:8000 上 `python3 -I scripts/verify_lag.py` | **188 通过 / 0 失败，退出码 0**；75 个脚本驱动帧全部送达 | `verification/lag_result.json`、`lag_transcript.md`、`lag_run_console.log` |
+| 原环网回归 | 同一服务 `python3 -I scripts/verify_drill.py` | **54 通过 / 0 失败**（新后端下原叙事不变；路径文本已显示实际成员 `L12a`，逻辑口计数断言仍全过） | `verification/drill_result.json`、`drill_transcript.md`、`run_console.log` |
+| 真实前端 | jsdom 加载 :8000 页面并驱动策略切换/UI 发帧/成员拔插/SVG 点击/重分；Chromium 截图目视 | jsdom **UI_SMOKE_OK，pageerror=0、console error=0**；Chromium 控制台 0 错误（加 favicon 后） | `verification/ui_smoke_console.log`、`ui_topo_lag.png`、`ui_lag_card.png`、`ui_page_top.png` |
+| Compose 校验 | `docker compose config`（Compose v2.32.4） | 编排渲染通过；`DRILL_PORT=8088` 端口覆盖生效；Dockerfile 全部 COPY 源文件存在；gunicorn CMD 本地实测 `/healthz` 200、发帧正常 | 本报告 2.4 |
 
-前端 jsdom 核对实际抓到并修复了 **2 个真实缺陷**：
-1. JS 链路状态键 `block` 与 CSS/SVG 类名 `state-blocked` 不一致，导致阻塞线
-   不会套用灰色虚线样式、重渲染时旧类名残留——已统一为 `blocked`
-   （`static/app.js`、`static/styles.css`）；
-2. 修复键名后发现徽章文案三元判断仍写死旧键 `block`，会把阻塞线徽章误显示为
-   “已断开”——已一并修正。修复后冒烟全绿。
+前端目视/冒烟还实际抓到并修复了 **1 个真实缺陷**：新增 LAG 策略按钮复用了
+`.mode-btn` 类，而原 `renderHostSelection()` 与主机点选按钮绑定用
+`$$(".mode-btn")` 全量选择，会在每次渲染时把 LAG 策略按钮的 `active` 高亮
+清掉、并在点击策略按钮时把 `state.pickMode` 污染成 `undefined`
+（Chromium 截图中“旧流留原成员”未高亮，而提示文案已是 sticky）。
+已把两处选择器收窄为 `.mode-btn[data-pick]`，修复后截图确认正确高亮，
+jsdom 冒烟与全部 HTTP 核对复跑全绿。另修复了帧轨迹中 `egress_link`
+明细被通用渲染与专用渲染各输出一次的重复显示问题，并加了 favicon 消除 404、
+给交换机角色小字加描边光晕避免压在 L23 虚线上。
 
-### 2.3 规定演练序列的实测数据（最近一次 54 项核对，13 帧全部送达）
+### 2.3 规定场景的实测数据（取自最近一次 188 项核对，2026-12-05 18:08）
 
-初始：树 `{L12,L13}`；L23 角色 `SW2:DESIGNATED / SW3:BLOCKING`，
-L23 泛洪计数 0。
+**双成员分流映射（FNV-1a 确定性哈希，8 对直连 S1↔S2 主机对，各发两遍）：**
 
-| 阶段 | 帧/操作 | 实测结果 |
-|---|---|---|
-| 学地址 | F1 H1→H3 | 首帧空表整树泛洪，L12、L13 各 1 泛洪副本，H3 收 1 次 |
-| | F2 H3→H1 | 学到 H3 入口后单播 L12 送达 |
-| | F3 H3→H5 | 泛洪经 L12→S1→L13→S3；**S3 学到 `H3→L13`（旧绕根路径）** |
-| | F4 H5→H3 | 单播 L13+L12 回程；三台表各 3 条 |
-| 断线 | 拔 L12 | 树重算为 `{L13,L23}`；`tree_changed=true`；保留 4 条旧项并标失效；其中 **SW3 `H3→L13` 失效原因含“新首跳已变为 L23”“L13 仍可转发”**，且 L13 角色仍为 SW3 的 ROOT |
-| 路径未变 | F5 H1→H5 | **纯单播 `{L13:1}`**，路径 `H1→S1→L13→S3→H5`；L23 泛洪增量 0 |
-| | F6 H5→H1 | 反向同样纯单播 L13 |
-| 需要改道 | F7 H5→H3（陷阱首帧） | **送达、H3 仅收 1 次**；S3 出现 `stale-hit→泛洪` 事件；路径 `H5→S3→L23→S2→H3`；本帧泛洪副本 `{L13:1, L23:1}`（整树扇出）；**L23 泛洪 +1** |
-| | F8 H1→H3 | 送达 1 次；路径 `S1-L13-S3-L23-S2-H3`；泛洪 `{L13:1,L23:1}`；**L23 累计泛洪增量 = 2** |
-| | F9 H3→H5 | 重新学习后**纯单播 `{L23:1}`**；S3 的 H3 表项刷新为 L23（有效）、S2 的 H5 为 L23；L23 泛洪计数不增（仍 2） |
-| 表项维护 | “只删失效项” | 删除 1 条（SW1 `H3→L12`），剪枝后全局限失效数 0 |
-| | “清空 MAC 表” | 删除 8 条，三表全空 |
-| | F10 H2→H6 | 空表沿新树泛洪 `{L13:1,L23:1}` 送达，MAC 表重新学到 ≥3 条 |
-| 接回 | 恢复 L12 | 树恢复 `{L12,L13}`；SW2 的 `H2→L23` 被标失效（L23 在 SW2 端仍为 DESIGNATED 转发口、S3 端阻塞） |
-| | F11 H3→H5 | 接回后首帧沿恢复树泛洪 `{L12:1,L13:1}`（不走 L23），送达 1 次 |
-| | F12 H5→H3 | 再学后单播 `{L13:1,L12:1}`，路径恢复绕根 |
-| | F13 H1→H3 | 经 L12 直接单播 `{L12:1}` |
+| 主机对 | 成员 | 主机对 | 成员 |
+|---|---|---|---|
+| H1→H3 | **L12a** | H3→H1 | **L12a** |
+| H1→H4 | **L12b** | H3→H2 | **L12b** |
+| H2→H3 | **L12b** | H4→H1 | **L12b** |
+| H2→H4 | **L12a** | H4→H2 | **L12a** |
 
-**“备用线多转多少泛洪帧”的直接答案**：题目指定的两次改道试发
-（F7 `H5→H3`、F8 `H1→H3`）各在备用线 **L23** 上产生 **1 个泛洪帧副本**，
-合计 **多转 2 个泛洪帧**；随后 F9 回源已转为 L23 单播，不再增加泛洪计数。
-若把阶段 5 清空表后的 F10（此时 L12 仍断）也算上，L23 累计泛洪为 3
-（F7/F8/F10）；本次脚本结束时各线累计计数：
+8 对首遍/重复遍成员完全一致（同流固定）；另 8 对经 L12 的新流
+（H3/H4↔H5/H6）同样 4/4 分布（H3→H5、H4→H6、H5→H3、H6→H4 落 L12a；
+H3→H6、H4→H5、H5→H4、H6→H3 落 L12b）。
 
-| 链路 | 泛洪帧 | 单播帧 | 总帧 | 结束状态 |
-|---|---:|---:|---:|---|
-| L12 | 3 | 4 | 7 | 在线·树边（S1 指定/S2 根端口） |
-| L13 | 6 | 4 | 10 | 在线·树边（S1 指定/S3 根端口） |
-| L23 | 3 | 1 | 4 | 在线但阻塞（S2 指定/**S3 阻塞**） |
+**阶段 A（sticky）关键结果：**
 
-13 帧全部 `delivered=true, accept_count=1`，无重复收帧。完整逐帧轨迹见
-`verification/drill_transcript.md` 与 `drill_result.json`。
+- A2 清空 MAC 后 `H2→H4` 空表泛洪：`flood_link_copies={L12:1,L13:1}`，
+  `member_link_copies={L12a:1}`（该流固定成员正是 L12a），目标收 1 次。
+- A3 拔 `L12a`：toggle 返回 `kind=member, aggregate=L12, up=false,
+  aggregate_up=true, tree_changed=false`；树保持 `[L12,L13]`；8 对主机对
+  帧的 L12 穿越成员全部为 `L12b`；≥4 条原 L12a 流出现
+  `lag_select reason=failover`；`L12a` 累计帧数在拔线前后冻结；
+  所有 MAC 表项端口 ∈ {H1..H6,L12,L13,L23}，L12 表项全 fresh。
+- A4 sticky 接回 `L12a`：`lag_rebalanced=[]`；8 条旧流逐对回到 A1 的
+  home 成员（0 迁移）；8 条新流在两成员均出现，接回的 L12a 被新流使用。
+  页面守恒行实测示例：`✓ 计数守恒：L12 合计 8 = L12a 4 + L12b 4
+  （泛洪 4=2+2，单播 4=2+2）`。
+- A5 双线全断（先 L12a 后 L12b）：第二次 toggle `aggregate_up=false,
+  tree_changed=true`；树变 `[L13,L23]`；`H1→H3` 送达 1 次，路径
+  `主机 H1 → S1 根桥 → L13 → S3 → L23 → S2 → 主机 H3`，
+  `member_link_copies={}`；L12 的 MAC 表项全部 stale，原因含
+  “聚合口 L12 的全部成员（L12a, L12b）均已拔下”。
+- A6 接回两成员：树恢复 `[L12,L13]`；`H1→H3` 经 sticky home `L12a` 送达。
+  API 校验：未知成员 `L12z` → 404；非法策略 `bogus` → 400。
 
-### 2.4 复现方式
+**阶段 B（rebalance）关键结果（reset 后干净环境）：**
+
+- 建流 8 对后 pin 映射与上表一致（4/4）；拔 L12a 并发送 8 对期间，
+  rebalance 模式把 4 条原 L12a 流重钉到 L12b，断线期 8 条 pin 全为 L12b、
+  帧全部经 L12b。
+- 接回 L12a 的 toggle 返回 4 条迁移，全部 `L12b → L12a`：
+  `H1→H3 (…0001→…0003)`、`H2→H4 (…0002→…0004)`、
+  `H3→H1 (…0003→…0001)`、`H4→H2 (…0004→…0002)`；
+  重分后 8 对重发帧的实际成员与新 pin 完全一致，4 条被迁移的旧流确实由
+  接回的 L12a 承载；8 对新流在两成员分流；均衡后手动 `POST /api/lag/rebalance`
+  返回迁移数 0。
+
+**最终计数守恒（阶段 B 结束时，32 帧全部送达）：**
+
+| 对象 | 泛洪 | 单播 | 合计 |
+|---|---:|---:|---:|
+| **L12 聚合口（逻辑汇总）** | 8 | 24 | **32** |
+| ├ L12a 成员 | 4 | 8 | **12** |
+| └ L12b 成员 | 4 | 16 | **20** |
+| 守恒核对 | 8 = 4+4 ✅ | 24 = 8+16 ✅ | **32 = 12+20 ✅** |
+| L13（普通线） | 8 | 4 | 12 |
+| L23（阻塞备用，本场景未用） | 0 | 0 | 0 |
+
+全局快照 `stats.lag_member_frames_total=32` 与成员合计一致；
+`link_flood_total=16` 只汇总逻辑链路（L12 8 + L13 8），无双倍计数。
+
+**原环网回归（verify_drill 54 项，结束计数）：** L12 汇总
+泛洪 3/单播 4/合计 7；L13 泛洪 6/单播 4/合计 10；L23 泛洪 3/单播 1/合计 4；
+13 个叙事帧全部 `delivered=true, accept_count=1`。该脚本的精确断言
+（如接回后 `H5→H3` 单播 `{"L13":1,"L12":1}`、`H1→H3` 单播 `{"L12":1}`）
+仍按**逻辑口计数**通过；逐帧路径文本中 L12 段显示实际成员（本次序列哈希
+集中在 L12a，属逐流哈希的正常现象——分流能力由 verify_lag 的成对主机对覆盖）。
+
+**真实浏览器目视（Chromium 131 + 本地解包依赖 + 中文字体）：**
+`verification/ui_topo_lag.png` 显示两条青绿色并行成员线、三个错位不重叠的
+L12 徽章（L12b 成员 B / L12a 成员 A / 紫色 L12 聚合口）、计数与中文正常；
+`ui_lag_card.png` 显示策略分段（sticky 正确高亮）、成员行、绿色守恒行与
+流固定表（L12a/L12b 彩色成员芯片）；`ui_page_top.png` 显示顶栏
+“L12 聚合：2/2 成员在线”徽标、概览统计与整体布局；最终一次 Chromium
+运行控制台 0 错误。jsdom 冒烟日志 `ui_smoke_console.log` 记录了
+“拔 L12a → 徽标仅 L12b / 守恒行 8=8+0 → 单线发帧 toast 指明 L12b →
+接回 → 重分 → SVG 点 L12b 拔插”的完整交互。
+
+### 2.4 Docker Compose 核对
+
+- `docker compose -f docker-compose.yml config`（Docker Compose v2.32.4）
+  正常渲染服务 `vlan-ring-drill`：build context `/workspace`、
+  `ports 8000:8000`、`environment PORT=8000`、healthcheck、
+  `restart: unless-stopped`；`DRILL_PORT=8088` 时 published 端口变为 8088。
+- `Dockerfile` 基于 `python:3.12-slim`，`COPY server.py sim templates static`
+  的源均存在；新功能不引入新依赖（仍仅 Flask/gunicorn）；
+  `.dockerignore` 排除 `tests/scripts/verification` 不影响运行镜像。
+- 用与 Dockerfile CMD 完全相同的命令
+  `python3 -m gunicorn --bind 0.0.0.0:8000 --workers 1 --threads 4 --timeout 30 server:app`
+  在本机（Python 3.11）启动，`/healthz` 200，上述 188+54 项 HTTP 核对与
+  jsdom/Chromium 冒烟全部打在该 gunicorn 实例上通过。
+
+复现：
 
 ```bash
-# 终端 A：启动服务（本沙箱已用 python3 server.py 在 :8000 运行最终代码）
-python3 -m pip install -r requirements.txt
-python3 server.py
-# 终端 B：
+# 有 Docker 的环境（题目指定方式）
+docker compose up --build
+python3 -I scripts/verify_lag.py            # 另开终端，默认 http://127.0.0.1:8000
+python3 -I scripts/verify_drill.py
+
+# 本沙箱采用的等价本地方式
+python3 -m pip install --user -r requirements.txt
+python3 -m gunicorn --bind 0.0.0.0:8000 --workers 1 --threads 4 --timeout 30 server:app
 python3 -I tests/test_engine.py
 python3 tests/test_api.py
-python3 -I scripts/verify_drill.py        # 产出 verification/ 证据
-# 容器方式（待有 Docker 的环境）：
-docker compose up --build                 # 然后 python3 -I scripts/verify_drill.py --base http://localhost:8000
+python3 -I scripts/verify_lag.py
+python3 -I scripts/verify_drill.py
 ```
 
 ---
 
 ## 三、待补 / 局限（如实列出）
 
-1. **Docker Compose 未在本沙箱实际构建运行**：环境没有 `docker` 命令/守护进程，
-   也没有 sudo。已完成：compose YAML 解析校验、Dockerfile 逐行核对、
-   用 requirements 中同款 gunicorn 命令在本机验证 WSGI 入口与 API 正常。
-   待在带 Docker 的环境执行 `docker compose up --build` 并跑核对脚本确认
-   镜像内依赖安装与端口/健康检查（这是唯一未闭环的启动方式验证）。
-2. **未做真实浏览器人工目视**：前端已用 jsdom 真实加载并驱动 34 项交互检查、
-   无 JS 错误，且据此修了 2 个样式/文案缺陷；但 SVG 动画、配色与布局
-   建议在 Chrome/Firefox 打开 <http://127.0.0.1:8000> 人工过一眼。
-3. **收敛时序被即时化**：树在拔线后立即重算（教学演练聚焦“首帧能否改道、
-   备用线泛洪量”），未建模真实 STP 的 BPDU/Forward Delay（约 30–50 s）
-   与 MAC 老化计时器；MAC 表也没有自动 aging，靠学习刷新与手动
-   剪枝/清空管理（失效状态每次按当前树实时计算）。
-4. **拓扑参数为内置常量**：链路成本、根桥、主机位置在 `sim/topology.py`
-   固定（题目只要求拔插一条互联线）；页面暂不支持改成本/增删链路。
-   `tree.py` 已按成本选举，后续可加成本编辑来演示“成本改变树”。
-5. **L13 断链的专项 HTTP 脚本未单独编写**：对称场景由 `test_engine.py`
-   的初始角色断言、固定序列与 120 帧随机拔线压测覆盖（随机序列会拔 L13/L23）；
-   如需，可把 `verify_drill.py` 参数化链路 id 再补一条 L13 叙事证据。
-6. **状态为进程内存单例**：已在 Dockerfile/compose 固定 gunicorn
-   `--workers 1 --threads 4` 保证一致；若未来水平扩多实例，需把状态外置。
-7. **尚未 git 提交**：按约定未主动 commit；工作区包含全部源码、测试、
-   脚本与 `verification/` 证据，`git status` 可见新文件，需要时可再提交。
+1. **`docker compose up --build` 未在本沙箱实际运行**：环境中没有 docker
+   二进制/守护进程（仅有 harness 容器自身的 172.17 网络），无 root/sudo、
+   无 newuidmap/rootlesskit，无法启动 dockerd 或 rootless 容器。已完成：
+   Compose CLI 真实解析编排（含端口覆盖）、Dockerfile/拷贝清单逐行核对、
+   用 requirements 同款 gunicorn 与**完全相同的 CMD/worker/线程参数**在本机
+   跑通全部 811 项核对与浏览器冒烟。待在带 Docker 的机器执行
+   `docker compose up --build` 后跑两个 verify 脚本闭环（预期 188/54 全过；
+   镜像内 Python 3.12 与本机 3.11 对所用标准库/Flask 3.1.3 无兼容性差异）。
+2. **浏览器目视是在沙箱内自装 Chromium + 本地解包依赖完成的截图核对**
+   （证据 PNG 在 `verification/`），但未做人工交互走查；建议在日常
+   Chrome/Firefox 打开 <http://localhost:8000> 按页面“引导”区点一遍
+   （动画、响应式窄屏布局未在真实窗口尺寸下逐档检查；CSS 已加 640px 适配）。
+3. **LAG 是教学化模型**：成员为静态内置的两条手动拔插线，未模拟 LACP
+   协商/BPDU、成员聚合协议状态、真实哈希算法（厂商可能含端口/IP 等字段）
+   与成员数变化时的哈希再均衡策略；本实现用可复现的 FNV-1a + pin 表表达
+   “逐流分担、同流固定、故障切换、两种接回策略”，语义与题目要求一一对应，
+   但不宣称等价于某厂商 LAG 实现。
+4. **收敛时序即时化**（沿用原演练）：树在拔线后立即重算，未建模 STP
+   BPDU/Forward Delay 与 MAC 老化计时器；MAC 表无自动 aging，失效状态
+   每次按当前拓扑实时计算，靠学习刷新与手动剪枝/清空管理。
+5. **拓扑参数内置**：目前只有 L12 一个聚合口、固定两个成员；页面不支持
+   增删成员、改哈希种子/算法或为 L12 改成本。`topology.py` 的
+   `LinkSpec(members=...)` 与快照/API 已按多成员结构编写，后续可扩展。
+6. **状态为进程内存单例**：Dockerfile/compose 固定 gunicorn
+   `--workers 1 --threads 4` 保证一致；多实例水平扩展需外置状态。
+7. **未做 git 提交**：按约定不主动 commit；本次改动包含
+   `sim/topology.py`、`sim/engine.py`、`server.py`、
+   `templates/index.html`、`static/app.js`、`static/styles.css`、
+   `tests/test_engine.py`、`tests/test_api.py`、新增
+   `scripts/verify_lag.py` 与 `verification/lag_*`、截图证据，并更新
+   `README.md`/`REPORT.md`；需要时可再提交（提交信息可说明 L12 LAG 特性）。
 
 ## 四、当前现场
 
-- 主验证服务在本沙箱以 `python3 server.py` 运行于 `http://127.0.0.1:8000`
-  （最终一次 54 项核对后的状态：13 帧历史、最终树 `{L12,L13}`、各线计数
-  与本报告 2.3 节一致），可直接打开页面查看；停止可按端口找进程
-  （`pgrep -af server.py` 后 `kill <pid>`）。
-- 重置页面状态可用页面“重置演练”按钮或 `POST /api/reset`。
-- 若在具备 Docker 的机器上复核：`docker compose up --build` 后，
-  宿主机执行 `python3 -I scripts/verify_drill.py --base http://localhost:8000`
-  应同样得到 54/54。
+- 核对用 gunicorn 最终实例在本沙箱 `http://127.0.0.1:8000` 运行
+  （PID 1887，日志 `/tmp/lag-probe/gunicorn_final.log`）；最后一次
+  `verify_lag`/`verify_drill` 后服务状态为 verify_drill 结束现场；
+  随后截图脚本用 reset+sticky+8 对重建了演示状态，供查看
+  `verification/ui_*.png`。
+- 页面“重置演练”或 `POST /api/reset` 可随时回到初始：两成员在线、
+  策略默认 rebalance、表/计数/历史清空、树 `{L12,L13}`。
+- 在具备 Docker 的机器上复核：`docker compose up --build` 后
+  `python3 -I scripts/verify_lag.py --base http://localhost:8000`
+  与 `python3 -I scripts/verify_drill.py --base http://localhost:8000`
+  应分别得到 188/0 与 54/0。

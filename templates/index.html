@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>单 VLAN 环网断链改道演练台</title>
+  <title>单 VLAN 环网 · L12 聚合口并行线演练台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%230e1a2b' stroke='%2338bdf8' stroke-width='2'/%3E%3Cpath d='M11 26 L20 10 L29 26' fill='none' stroke='%237dd3fc' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='20' cy='10' r='3' fill='%23f59e0b'/%3E%3Ccircle cx='11' cy='26' r='3' fill='%2334d399'/%3E%3Ccircle cx='29' cy='26' r='3' fill='%2334d399'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -19,12 +20,13 @@
         </svg>
       </div>
       <div>
-        <h1>单 VLAN 环网断链改道演练台</h1>
-        <p>三台成环交换机 · 每台两台主机 · 固定根桥 <b>S1</b> · 按链路成本选转发树 · 按入端口学习源 MAC</p>
+        <h1>单 VLAN 环网断链改道演练台 · L12 聚合口</h1>
+        <p>三台成环交换机 · 每台两台主机 · 固定根桥 <b>S1</b> · <b>L12 由并行成员 L12a/L12b 组成聚合口</b>（不同主机对哈希分流、同一 MAC 流固定成员、泛洪只发一份）· 生成树与 MAC 表按同一个 L12 聚合口工作</p>
       </div>
     </div>
     <div class="top-actions">
       <span class="badge badge-root" id="rootBadge">根桥：SW1（固定）</span>
+      <span class="badge badge-lag" id="lagBadge">L12 聚合：—</span>
       <span class="badge" id="treeBadge">当前树：—</span>
       <button class="btn ghost" id="btnRefresh" type="button">刷新状态</button>
       <button class="btn danger" id="btnReset" type="button">重置演练</button>
@@ -63,14 +65,39 @@
               <line class="access-line" x1="796" y1="536" x2="752" y2="448" data-access="H6"/>
             </g>
 
-            <!-- 互联线 L12：SW1(430,120) - SW2(150,430) -->
-            <g class="link-group" data-link="L12" tabindex="0" role="button" aria-label="拔插互联线 L12">
-              <line class="link-hit" x1="430" y1="120" x2="150" y2="430"/>
-              <line class="link-line" id="line-L12" x1="430" y1="120" x2="150" y2="430"/>
-              <g class="link-badge" transform="translate(290,272)">
-                <rect class="badge-box" x="-62" y="-26" width="124" height="52" rx="8"/>
-                <text class="badge-title" text-anchor="middle" y="-8">L12 · 成本 1</text>
-                <text class="badge-sub" text-anchor="middle" y="12" id="badge-L12">树边 · 泛洪 0</text>
+            <!-- 聚合口 L12 的两条并行成员线：SW1(430,120) - SW2(150,430)，
+                 沿原 L12 对角线法线两侧偏移，各自可点击拔插、独立计数 -->
+            <!-- 成员 A（L12a，法线 + 侧） -->
+            <g class="link-group lag-member" data-link="L12a" tabindex="0" role="button" aria-label="拔插 L12 聚合成员 A（L12a）">
+              <title>L12a：L12 聚合口成员 A（S1↔S2 并行线），点击拔插</title>
+              <line class="link-hit" x1="440" y1="129" x2="160" y2="439"/>
+              <line class="link-line lag-member-line" id="line-L12a" x1="440" y1="129" x2="160" y2="439"/>
+              <g class="link-badge" transform="translate(372,246)">
+                <rect class="badge-box member-badge-box" x="-52" y="-20" width="104" height="40" rx="8"/>
+                <text class="badge-title" text-anchor="middle" y="-5" style="font-size:12px">L12a 成员 A</text>
+                <text class="badge-sub" text-anchor="middle" y="12" id="badge-L12a">在线 · 泛洪 0</text>
+              </g>
+            </g>
+
+            <!-- 成员 B（L12b，法线 - 侧） -->
+            <g class="link-group lag-member" data-link="L12b" tabindex="0" role="button" aria-label="拔插 L12 聚合成员 B（L12b）">
+              <title>L12b：L12 聚合口成员 B（S1↔S2 并行线），点击拔插</title>
+              <line class="link-hit" x1="420" y1="111" x2="140" y2="421"/>
+              <line class="link-line lag-member-line" id="line-L12b" x1="420" y1="111" x2="140" y2="421"/>
+              <g class="link-badge" transform="translate(322,192)">
+                <rect class="badge-box member-badge-box" x="-52" y="-20" width="104" height="40" rx="8"/>
+                <text class="badge-title" text-anchor="middle" y="-5" style="font-size:12px">L12b 成员 B</text>
+                <text class="badge-sub" text-anchor="middle" y="12" id="badge-L12b">在线 · 泛洪 0</text>
+              </g>
+            </g>
+
+            <!-- 聚合口 L12 逻辑徽标（STP/MAC 眼中的同一个端口；点击整体拔插两成员） -->
+            <g class="link-group agg-group" data-link="L12" tabindex="0" role="button" aria-label="L12 聚合口：点击把两条成员线整体拔下或接回">
+              <title>L12 聚合口（L12a + L12b）：生成树与 MAC 表按此逻辑口工作；点击整体拔插两条成员</title>
+              <g class="link-badge" transform="translate(286,300)">
+                <rect class="badge-box agg-badge-box" x="-76" y="-27" width="152" height="54" rx="9"/>
+                <text class="badge-title" text-anchor="middle" y="-9" style="font-size:13px">L12 聚合口 · 成本 1</text>
+                <text class="badge-sub" text-anchor="middle" y="12" id="badge-L12">双线在线 · 泛洪 0</text>
               </g>
             </g>
 
@@ -146,9 +173,10 @@
             </g>
           </svg>
           <div class="legend">
-            <span><i class="lg-line lg-tree"></i>转发树边</span>
+            <span><i class="lg-line lg-tree"></i>转发树边（含聚合口 L12）</span>
+            <span><i class="lg-line lg-lag"></i>L12 聚合成员线</span>
             <span><i class="lg-line lg-block"></i>阻塞备用</span>
-            <span><i class="lg-line lg-down"></i>已拔线</span>
+            <span><i class="lg-line lg-down"></i>已拔线/成员离线</span>
             <span><i class="lg-line lg-flood"></i>本帧泛洪路径</span>
             <span><i class="lg-line lg-uni"></i>本帧单播路径</span>
           </div>
@@ -168,16 +196,17 @@
           </label>
           <button class="btn primary big" id="btnSend" type="button">发送帧</button>
         </div>
-        <p class="hint" id="sendHint">规则：入端口学习源 MAC；目的命中有效表项则单播，未命中/表项失效只沿当前转发树泛洪；同一目标每帧最多收一次。</p>
+        <p class="hint" id="sendHint">规则：帧从哪个端口进入就按源 MAC 学习（聚合成员口进入也记到聚合口 L12）；目的命中有效表项则单播，未命中/表项失效只沿当前转发树泛洪；经过 L12 聚合口时按 (源 MAC, 目的 MAC) 选一条成员承载，泛洪也只发一份；同一目标每帧最多收一次。</p>
         <div class="guide">
-          <div class="guide-title">建议核对顺序（与 <code>scripts/verify_drill.py</code> 一致）</div>
+          <div class="guide-title">L12 聚合口核对顺序（与 <code>scripts/verify_lag.py</code> 一致）</div>
           <ol>
-            <li><b>先学地址</b>：依次发 H1→H3、H3→H1、H3→H5、H5→H3，让三台交换机学到表项（注意 S3 会经 L13 学到 H3）。</li>
-            <li><b>断线</b>：拔下 <code>L12</code>（S1↔S2），树应从 {L12,L13} 变为 {L13,L23}，L23 由阻塞转为备用树边。</li>
-            <li><b>路径未变</b>：发 H1→H5 —— 仍走 L13 单播，L23 泛洪计数不增加。</li>
-            <li><b>需要改道</b>：发 H5→H3（旧表 H3→L13 指向仍转发的端口但已过时，首帧须经 L23 送达）、H1→H3、H3→H5（重新学习后走 L23 单播）。</li>
-            <li><b>表项维护</b>：试“只删失效项”和“清空 MAC 表”，清空后再发 H2→H6 验证重新学习。</li>
-            <li><b>接回</b>：恢复 L12，树回到 {L12,L13}，再发 H3→H5 / H5→H3 核对路径恢复。</li>
+            <li><b>双成员分流</b>：保持 L12a/L12b 都在线，依次发 <code>H1→H3、H1→H4、H2→H3、H2→H4</code>（可各发两遍）。看帧路径里的 <code>L12a/L12b</code> 与右侧“流分配”表：不同主机对落在不同成员；同一对重复发送走同一成员。</li>
+            <li><b>泛洪只发一份</b>：清空 MAC 表后发 <code>H2→H4</code>，帧经聚合口只在一个成员上产生 1 个副本（帧卡片的成员芯片只有一条），目标仍只收 1 次。</li>
+            <li><b>拔一条成员</b>：在 SVG 或 LAG 卡片拔下 <code>L12a</code>。L12 徽标变为“单线承载”，树仍是 <code>{L12,L13}</code>、MAC 表仍按 <code>L12</code>；再发上述主机对，经过 L12 的帧全部走 <code>L12b</code>，L12a 计数冻结。</li>
+            <li><b>接回·两种策略</b>：先在 LAG 卡片选策略。选“<b>旧流留原成员</b>”再接回 L12a，旧流逐对回到原成员，接回的 L12a 只承担新流；选“<b>重分已有流</b>”（或点“立即重分”），已有流按哈希重新均衡，可看到旧流改走 L12a，新流同样参与分配。</li>
+            <li><b>双线全断</b>：把 L12a、L12b 都拔下（或点 L12 徽标整体拔下）。L12 才判为断开，树重算为 <code>{L13,L23}</code>，MAC 表中 <code>L12</code> 表项标失效；发 <code>H1→H3</code> 改走 <code>L13→L23</code> 送达。</li>
+            <li><b>接回恢复</b>：接回成员（或点 L12 整体接回），树恢复 <code>{L12,L13}</code>，帧重新经聚合口；核对右侧恒等式 <b>L12 合计 = L12a + L12b</b>。</li>
+            <li>原环网断链叙事（拔 L13/L23、stale 首帧改道、剪枝/清空）仍可按旧引导在本页验证，自动化见 <code>scripts/verify_drill.py</code>。</li>
           </ol>
         </div>
       </div>
@@ -208,15 +237,42 @@
         <div class="event-line" id="lastEvent">初始化中…</div>
       </div>
 
+      <div class="card lag-card" id="lagCard">
+        <div class="card-head">
+          <h2>L12 聚合口 · 成员与流分配</h2>
+          <span class="pill tree" id="lagAggPill">—</span>
+        </div>
+        <div class="lag-policy-row">
+          <span class="lag-policy-label">接回策略</span>
+          <div class="pick-mode lag-policy-seg" role="group" aria-label="聚合口接回后流分配策略">
+            <button type="button" class="mode-btn" data-lag-policy="rebalance">重分已有流</button>
+            <button type="button" class="mode-btn" data-lag-policy="sticky">旧流留原成员</button>
+          </div>
+          <button class="btn small" id="btnLagRebalance" type="button">立即重分</button>
+        </div>
+        <p class="hint" id="lagPolicyHint"></p>
+        <div class="lag-members" id="lagMembers"><!-- JS 渲染成员行 --></div>
+        <div class="lag-invariant" id="lagInvariant"></div>
+        <div class="lag-pins-title">流 → 成员固定表（同一源/目的 MAC 组合）</div>
+        <div class="lag-pin-wrap">
+          <table class="data-table lag-pin-table">
+            <thead><tr><th>主机对 / MAC 流</th><th class="num">过口帧数</th><th>承载成员</th></tr></thead>
+            <tbody id="lagPinBody">
+              <tr><td colspan="3" class="muted">发帧后这里显示每条流固定到哪条成员线</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card">
-        <h2>各互联线泛洪帧数</h2>
+        <h2>各链路 / 聚合成员帧数</h2>
         <table class="data-table" id="linkTable">
           <thead>
             <tr><th>链路</th><th>状态/角色</th><th class="num">泛洪</th><th class="num">单播</th><th class="num">合计</th><th>操作</th></tr>
           </thead>
           <tbody></tbody>
         </table>
-        <p class="hint">“泛洪”按该链路上由泛洪产生的帧副本计数；一帧在一条链路上至多计一次。</p>
+        <p class="hint">L12 是聚合口汇总行；其下 L12a/L12b 为成员线（在上方 LAG 卡片与拓扑图中拔插）。“泛洪”按该链路上由泛洪产生的帧副本计数；<b>成员帧数之和恒等于 L12 聚合汇总</b>，聚合口泛洪一帧只在一个成员上计一次。</p>
       </div>
 
       <div class="card mac-card">
@@ -233,7 +289,7 @@
   </main>
 
   <footer class="footer">
-    <span>Flask 单 VLAN 环网演练 · 转发树由固定根桥与链路成本计算 · 状态仅存于服务进程内存</span>
+    <span>Flask 单 VLAN 环网 + L12 双成员聚合口演练 · 转发树按固定根桥与成本计算 · 流哈希成员选路 · 状态仅存于服务进程内存</span>
     <span>启动：<code>docker compose up --build</code> 或 <code>python3 server.py</code></span>
   </footer>
 

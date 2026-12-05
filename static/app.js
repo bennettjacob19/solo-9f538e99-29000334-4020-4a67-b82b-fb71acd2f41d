@@ -73,6 +73,7 @@ function renderAll() {
 
   $("#rootBadge").textContent = `根桥：${s.root}（固定）`;
   $("#treeBadge").textContent = `当前转发树：{${s.tree_links.join(" + ")}}`;
+  renderLagBadge(s);
   $("#lastEvent").textContent = s.last_event || "";
 
   $("#statSent").textContent = s.stats.frames_sent;
@@ -88,10 +89,29 @@ function renderAll() {
   renderLinkTable(s);
   renderLinkControls(s);
   renderSvgLinks(s);
+  renderLagCard(s);
   renderMacPanels(s);
   renderFrameList(s);
   renderHostSelection();
   applyFrameHighlight();
+}
+
+function renderLagBadge(s) {
+  const badge = $("#lagBadge");
+  if (!badge || !s.lag || !s.lag.aggregates.length) return;
+  const agg = s.lag.aggregates[0];
+  const online = agg.active_members.length;
+  const total = agg.members.length;
+  if (online === total) {
+    badge.textContent = `L12 聚合：${total}/${total} 成员在线`;
+    badge.className = "badge badge-lag lag-ok";
+  } else if (online === 1) {
+    badge.textContent = `L12 聚合：仅 ${agg.active_members[0]} 在线（单线承载）`;
+    badge.className = "badge badge-lag lag-warn";
+  } else {
+    badge.textContent = "L12 聚合：两成员全断";
+    badge.className = "badge badge-lag lag-down";
+  }
 }
 
 function renderSelects(s) {
@@ -140,18 +160,107 @@ function renderLinkControls(s) {
   $("#linkControls").innerHTML = s.links.map((l) => {
     const st = linkStateOf(l);
     const roles = `${l.a}：${ROLE_CN[l.roles[l.a]] || l.roles[l.a]}　${l.b}：${ROLE_CN[l.roles[l.b]] || l.roles[l.b]}`;
+    let memberBlock = "";
+    let mainBtnLabel = l.up ? "拔下这条线" : "接回这条线";
+    let mainBtnCls = l.up ? "danger" : "primary";
+    if (l.is_aggregate && Array.isArray(l.members)) {
+      memberBlock = `<div class="lc-members">${l.members.map((m) => `
+        <div class="lc-member-row">
+          <span class="lc-id">${m.id}</span>
+          <span class="pill ${m.up ? "tree" : "down"}">${m.up ? "在线" : "已拔"}</span>
+          <span class="lc-member-count">泛洪 ${m.stats.flood} · 单播 ${m.stats.unicast}</span>
+          <button class="btn small ${m.up ? "danger" : "primary"}" data-link-toggle="${m.id}" type="button">
+            ${m.up ? "拔下成员" : "接回成员"}
+          </button>
+        </div>`).join("")}</div>`;
+      const online = l.members.filter((m) => m.up).length;
+      mainBtnLabel = l.up ? `整体拔下聚合口（${online}/2 成员在线）` : "整体接回两条成员";
+    }
     return `
-      <div class="link-ctrl">
+      <div class="link-ctrl ${l.is_aggregate ? "link-ctrl-agg" : ""}">
         <div class="lc-top">
           <span><span class="lc-id">${l.id}</span> <span class="lc-name">${escapeHtml(l.name)}</span></span>
           <span class="pill ${st.key}">${st.label}</span>
         </div>
-        <div class="lc-roles">${roles}｜成本 ${l.cost}｜泛洪 <b style="color:var(--warn)">${l.stats.flood}</b> / 单播 ${l.stats.unicast}</div>
-        <button class="btn small ${l.up ? "danger" : "primary"}" data-link-toggle="${l.id}" type="button">
-          ${l.up ? "拔下这条线" : "接回这条线"}
+        <div class="lc-roles">${roles}｜成本 ${l.cost}｜汇总 泛洪 <b style="color:var(--warn)">${l.stats.flood}</b> / 单播 ${l.stats.unicast} / 合计 ${l.stats.total}</div>
+        ${memberBlock}
+        <button class="btn small ${mainBtnCls}" data-link-toggle="${l.id}" type="button">
+          ${mainBtnLabel}
         </button>
       </div>`;
   }).join("");
+}
+
+/* ---------------- LAG 聚合口卡片 ---------------- */
+
+const LAG_POLICY_HINT = {
+  rebalance: "重分模式：成员接回后，内核按当前在线成员对所有已有流重新做哈希分配（旧流可能改走接回的成员）；新流同样按哈希分配。",
+  sticky: "留原模式：每条流固定在首次分配的成员上；某成员拔下时流量临时走存活成员（不改主成员记录），原成员接回后旧流回到原成员；接回的成员只参与新流分配。",
+};
+
+function renderLagCard(s) {
+  const card = $("#lagCard");
+  if (!card || !s.lag || !s.lag.aggregates.length) return;
+  const agg = s.lag.aggregates[0];
+  const policy = s.lag.policy || "rebalance";
+
+  $$("#lagCard [data-lag-policy]").forEach((b) => {
+    b.classList.toggle("active", b.dataset.lagPolicy === policy);
+  });
+  const hint = $("#lagPolicyHint");
+  if (hint) hint.textContent = LAG_POLICY_HINT[policy] || "";
+
+  const pill = $("#lagAggPill");
+  const online = agg.active_members.length;
+  if (pill) {
+    if (online === 2) { pill.textContent = "两成员在线"; pill.className = "pill tree"; }
+    else if (online === 1) { pill.textContent = `单线承载 ${agg.active_members[0]}`; pill.className = "pill blocked"; }
+    else { pill.textContent = "双线全断"; pill.className = "pill down"; }
+  }
+
+  const members = s.member_links || [];
+  $("#lagMembers").innerHTML = members.map((m) => `
+    <div class="lag-member-row ${m.up ? "" : "is-down"}">
+      <div class="lm-info">
+        <span class="lm-id">${m.id}</span>
+        <span class="lm-name">${escapeHtml(m.name.replace(/^L12 聚合成员 [AB]（/, "").replace(/）$/, ""))}</span>
+        <span class="pill ${m.up ? "tree" : "down"}">${m.up ? "在线承载" : "已拔线"}</span>
+      </div>
+      <div class="lm-counts">
+        <span class="num flood-num">泛洪 ${m.stats.flood}</span>
+        <span class="num uni-num">单播 ${m.stats.unicast}</span>
+        <span class="num">合计 ${m.stats.total}</span>
+      </div>
+      <button class="btn small ${m.up ? "danger" : "primary"}" data-link-toggle="${m.id}" type="button">
+        ${m.up ? "拔下" : "接回"}
+      </button>
+    </div>`).join("");
+
+  // 守恒恒等式：成员帧数之和 == L12 聚合汇总
+  const sumFlood = agg.members.reduce((a, mid) => a + (agg.member_stats[mid]?.flood || 0), 0);
+  const sumUni = agg.members.reduce((a, mid) => a + (agg.member_stats[mid]?.unicast || 0), 0);
+  const sumTotal = agg.members.reduce((a, mid) => a + (agg.member_stats[mid]?.total || 0), 0);
+  const ok = sumFlood === agg.stats.flood && sumUni === agg.stats.unicast && sumTotal === agg.stats.total;
+  $("#lagInvariant").innerHTML = ok
+    ? `<span class="inv-ok">✓ 计数守恒：L12 合计 ${agg.stats.total} = L12a ${agg.member_stats.L12a.total} + L12b ${agg.member_stats.L12b.total}
+       （泛洪 ${agg.stats.flood}=${agg.member_stats.L12a.flood}+${agg.member_stats.L12b.flood}，单播 ${agg.stats.unicast}=${agg.member_stats.L12a.unicast}+${agg.member_stats.L12b.unicast}）</span>`
+    : `<span class="inv-bad">✗ 计数不一致：L12 ${agg.stats.total} vs 成员和 ${sumTotal}</span>`;
+
+  const body = $("#lagPinBody");
+  if (!agg.pins.length) {
+    body.innerHTML = `<tr><td colspan="3" class="muted">发帧后这里显示每条流固定到哪条成员线</td></tr>`;
+    return;
+  }
+  body.innerHTML = agg.pins.map((p) => `
+    <tr>
+      <td>
+        <span class="pin-flow">${escapeHtml(p.src_host_name)} ➜ ${escapeHtml(p.dst_host_name)}</span>
+        <div class="mac-reason">${escapeHtml(p.src_mac)} → ${escapeHtml(p.dst_mac)}</div>
+      </td>
+      <td class="num">${p.frames}</td>
+      <td><span class="member-chip ${p.member === "L12a" ? "mem-a" : "mem-b"}">${p.member}</span>
+        ${p.member_up ? "" : '<span class="mac-reason">主成员当前离线，临时走存活成员</span>'}</td>
+    </tr>`).join("");
 }
 
 function renderSvgLinks(s) {
@@ -163,10 +272,30 @@ function renderSvgLinks(s) {
     g.classList.add(`state-${st.key}`);
     const sub = $(`#badge-${l.id}`);
     if (sub) {
-      const roleHint = st.key === "tree" ? "树边" : st.key === "blocked" ? "阻塞备用" : "已断开";
-      sub.textContent = `${roleHint} · 泛洪 ${l.stats.flood}`;
+      if (l.is_aggregate && Array.isArray(l.members)) {
+        const online = l.members.filter((m) => m.up).length;
+        const stateText = online === 2 ? "双线在线" : online === 1 ? `单线承载（${l.members.find((m) => m.up).id}）` : "双线全断";
+        sub.textContent = `${stateText} · 泛洪 ${l.stats.flood} / 单播 ${l.stats.unicast}`;
+      } else {
+        const roleHint = st.key === "tree" ? "树边" : st.key === "blocked" ? "阻塞备用" : "已断开";
+        sub.textContent = `${roleHint} · 泛洪 ${l.stats.flood}`;
+      }
     }
   });
+
+  // L12 聚合成员线（L12a / L12b）：各自独立状态与计数
+  (s.member_links || []).forEach((m) => {
+    const g = document.querySelector(`.link-group[data-link="${m.id}"]`);
+    if (!g) return;
+    g.classList.remove("state-tree", "state-blocked", "state-down", "state-member-up");
+    g.classList.add(m.up ? "state-tree" : "state-down");
+    if (m.up) g.classList.add("state-member-up");
+    const sub = $(`#badge-${m.id}`);
+    if (sub) {
+      sub.textContent = `${m.up ? "在线承载" : "已拔线"} · 泛洪 ${m.stats.flood}`;
+    }
+  });
+
   // 交换机角色小字
   const sw2 = $("#swrole-SW2"), sw3 = $("#swrole-SW3");
   if (sw2) sw2.textContent = roleSummary(s, "SW2");
@@ -227,6 +356,7 @@ function eventTag(ev) {
       if (ev.lookup_status === "stale-hit") return ["查表·失效旧项", "lookup-stale"];
       return ["查表·命中", "lookup-hit"];
     case "flood": return ["泛洪", "flood"];
+    case "lag_select": return ["聚合选成员", "lag-select"];
     case "egress_link": return [ev.kind === "flood" ? "出口·泛洪" : "出口·单播", `egress_link-${ev.kind}`];
     case "host_recv": return [ev.accepted ? "目的收帧" : (ev.duplicate_blocked ? "重复拦截" : "副本丢弃"),
       ev.accepted ? "host_recv-ok" : "host_recv-drop"];
@@ -243,7 +373,10 @@ function eventText(ev) {
   if (ev.ingress_label) parts.push(`从 ${escapeHtml(ev.ingress_label)} 进入`);
   if (ev.action) parts.push(escapeHtml(ev.action));
   if (ev.decision) parts.push(`→ ${escapeHtml(ev.decision)}`);
-  if (ev.detail && ev.type !== "lookup") parts.push(`<span class="ev-detail">${escapeHtml(ev.detail)}</span>`);
+  // egress_link 的 detail 在下方专门渲染，避免重复；其余事件的 detail 通用渲染
+  if (ev.detail && ev.type !== "lookup" && ev.type !== "egress_link") {
+    parts.push(`<span class="ev-detail">${escapeHtml(ev.detail)}</span>`);
+  }
   if (ev.type === "lookup") {
     if (ev.lookup_status === "miss") {
       parts.push(`目的 ${escapeHtml(ev.dst_mac)} 无表项，${escapeHtml(ev.decision || "")}`);
@@ -261,7 +394,14 @@ function eventText(ev) {
     parts.push(`${escapeHtml(ev.host_name)}（${escapeHtml(ev.mac)}）：${escapeHtml(ev.result || "")}`);
     if (ev.duplicate_blocked) parts.push("⚠ 同一主机重复副本已被守卫拦截");
   }
-  if (ev.type === "egress_link") parts.push(escapeHtml(ev.detail || ""));
+  if (ev.type === "egress_link") {
+    const memberTag = ev.member ? ` <span class="member-chip ${ev.member === "L12a" ? "mem-a" : "mem-b"}">${escapeHtml(ev.member)}</span>` : "";
+    parts.push(`<span class="ev-detail">${escapeHtml(ev.detail || "")}</span>${memberTag}`);
+  }
+  if (ev.type === "lag_select" && ev.member) {
+    parts.push(`成员 <span class="member-chip ${ev.member === "L12a" ? "mem-a" : "mem-b"}">${escapeHtml(ev.member)}</span>`);
+    if (ev.reason_cn) parts.push(`<span class="ev-detail">（${escapeHtml(ev.reason_cn)}）</span>`);
+  }
   if (ev.type === "loop_guard" || ev.type === "error" || ev.type === "link_skip") {
     parts.push(escapeHtml(ev.message || ev.reason || ""));
   }
@@ -274,10 +414,11 @@ function routeChips(f) {
   const chips = route.chain.map((node, i) => {
     let cls = "route-chip";
     if (/^H\d+$/.test(node) || node.includes("主机")) cls += " host";
-    else if (/^L\d+$/.test(node)) {
-      // 该链路在本帧中是泛洪还是单播
+    else if (/^L\d+[a-z]?$/.test(node)) {
+      // 该链路/成员在本帧中是泛洪还是单播（chain 中聚合口处追加的是成员 id）
       const t = f.traversed_links.find((t) => t.link === node);
       cls += t && t.kind === "unicast" ? " link-uni" : " link-flood";
+      if (t && t.is_aggregate_member) cls += " link-member";
     }
     return `<span class="${cls}">${escapeHtml(node)}</span>`;
   }).join('<span class="route-sep">→</span>');
@@ -322,6 +463,12 @@ function renderFrameList(s) {
       .map(([lid, n]) => `<span class="route-chip link-flood">${lid} 泛洪 +${n}</span>`).join("");
     const uniChips = Object.entries(f.unicast_link_copies)
       .map(([lid, n]) => `<span class="route-chip link-uni">${lid} 单播 ×${n}</span>`).join("");
+    const memberChips = (f.traversed_links || [])
+      .filter((t) => t.is_aggregate_member)
+      .map((t) => `<span class="route-chip link-member ${t.link === "L12a" ? "mem-a" : "mem-b"}"
+        title="聚合口 ${t.logical_link} 的实际承载成员；选路原因：${escapeHtml(t.member_select_reason || "")}">
+        聚合成员 ${t.link} · ${t.kind === "flood" ? "泛洪" : "单播"} 1 份</span>`)
+      .join("");
     return `
       <article class="frame-card ${expanded} ${active}" data-frame="${f.id}">
         <button class="frame-head" type="button" data-frame-head="${f.id}">
@@ -335,7 +482,8 @@ function renderFrameList(s) {
         </button>
         <div class="frame-body">
           ${routeChips(f)}
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${floodChips}${uniChips}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${floodChips}${uniChips}</div>
+          ${memberChips ? `<div class="member-chip-row">${memberChips}</div>` : ""}
           ${receiptsHtml(f)}
           ${traceHtml(f)}
         </div>
@@ -349,7 +497,9 @@ function renderHostSelection() {
     g.classList.toggle("pick-src", state.selected.src === id);
     g.classList.toggle("pick-dst", state.selected.dst === id);
   });
-  $$(".mode-btn").forEach((b) => b.classList.toggle("active", b.dataset.pick === state.pickMode));
+  // 只处理主机点选模式按钮；LAG 策略按钮（data-lag-policy）由 renderLagCard
+  // 与 body 事件委托单独管理，避免互相清掉 active 状态/污染 pickMode。
+  $$(".mode-btn[data-pick]").forEach((b) => b.classList.toggle("active", b.dataset.pick === state.pickMode));
 }
 
 function applyFrameHighlight() {
@@ -391,8 +541,13 @@ async function sendFrame() {
     state.openTraces.add(data.frame.id);
     renderAll();
     const f = data.frame;
+    const floodTotal = Object.values(f.flood_link_copies).reduce((a, b) => a + b, 0);
+    const memberUsed = (f.traversed_links || [])
+      .filter((t) => t.is_aggregate_member)
+      .map((t) => `${t.link}(${t.kind === "flood" ? "泛洪" : "单播"})`);
+    const memberTxt = memberUsed.length ? `；L12 实际承载成员：${memberUsed.join("、")}` : "";
     toast(f.delivered
-      ? `帧 #${f.seq} ${f.src_host}→${f.dst_host} 已送达，目标收 ${f.accept_count} 次；备用/各线泛洪副本 ${Object.values(f.flood_link_copies).reduce((a, b) => a + b, 0)} 个`
+      ? `帧 #${f.seq} ${f.src_host}→${f.dst_host} 已送达，目标收 ${f.accept_count} 次；各线泛洪副本 ${floodTotal} 个${memberTxt}`
       : `帧 #${f.seq} 未送达：目标主机当前不可达（可能分区）`, !f.delivered);
     // 滚动到最新帧
     const card = document.querySelector(`.frame-card[data-frame="${f.id}"]`);
@@ -408,13 +563,39 @@ async function sendFrame() {
 async function toggleLink(lid, up) {
   try {
     const body = up === undefined ? undefined : { up };
-    const data = await api(`/api/links/${lid}/toggle`, body);
+    const data = await api(`/api/links/${encodeURIComponent(lid)}/toggle`, body);
     state.snap = data.state;
     renderAll();
     toast(data.action.event);
   } catch (e) {
     toast("拔插失败：" + e.message, true);
     await loadState();
+  }
+}
+
+async function setLagPolicy(policy) {
+  try {
+    const data = await api("/api/lag/policy", { policy });
+    state.snap = data.state;
+    renderAll();
+    const n = data.action.rebalanced_count || 0;
+    toast(policy === "rebalance"
+      ? `已切换为「重分已有流」${n ? `，立即重分 ${n} 条流` : "（当前无已记录流，后续帧按哈希分配）"}`
+      : "已切换为「旧流留原成员」：接回的成员只参与新流分配");
+  } catch (e) {
+    toast("策略切换失败：" + e.message, true);
+  }
+}
+
+async function rebalanceLag() {
+  try {
+    const data = await api("/api/lag/rebalance", {});
+    state.snap = data.state;
+    renderAll();
+    const n = data.action.rebalanced_count || 0;
+    toast(n ? `已按当前在线成员重分：${n} 条已有流改走其他成员` : "当前所有流的成员分配已均衡，无需迁移");
+  } catch (e) {
+    toast("重分失败：" + e.message, true);
   }
 }
 
@@ -460,7 +641,7 @@ function bindEvents() {
   $("#btnClearMac").addEventListener("click", macClear);
   $("#btnPrune").addEventListener("click", macPrune);
 
-  $$(".mode-btn").forEach((b) => b.addEventListener("click", () => {
+  $$(".mode-btn[data-pick]").forEach((b) => b.addEventListener("click", () => {
     state.pickMode = b.dataset.pick;
     renderHostSelection();
   }));
@@ -493,12 +674,24 @@ function bindEvents() {
     });
   });
 
-  // 动态按钮（链路表格/控制行）事件委托
+  // 动态按钮（链路表格/控制行/LAG 卡片）事件委托
   document.body.addEventListener("click", (e) => {
+    const policyBtn = e.target.closest("[data-lag-policy]");
+    if (policyBtn) {
+      setLagPolicy(policyBtn.dataset.lagPolicy);
+      return;
+    }
+    const rebalanceBtn = e.target.closest("#btnLagRebalance");
+    if (rebalanceBtn) {
+      rebalanceLag();
+      return;
+    }
     const btn = e.target.closest("[data-link-toggle]");
     if (btn) {
       const lid = btn.dataset.linkToggle;
-      const l = state.snap && state.snap.links.find((x) => x.id === lid);
+      const s = state.snap;
+      const l = s && (s.links.find((x) => x.id === lid)
+        || (s.member_links || []).find((x) => x.id === lid));
       toggleLink(lid, l ? !l.up : undefined);
       return;
     }

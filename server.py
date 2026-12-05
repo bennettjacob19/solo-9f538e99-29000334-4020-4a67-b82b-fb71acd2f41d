@@ -1,13 +1,17 @@
-"""Flask 单 VLAN 环网断链改道演练台。
+"""Flask 单 VLAN 环网断链改道 + L12 聚合口演练台。
 
 启动：
     python3 server.py                # 本地直跑（默认 0.0.0.0:8000）
     docker compose up --build        # 容器方式（见 docker-compose.yml）
 
 API：
-    GET  /api/state                 完整快照（拓扑/树/MAC 表/帧记录/计数）
-    POST /api/links/<lid>/toggle    拔插互联线，body 可选 {"up": true|false}
+    GET  /api/state                 完整快照（拓扑/聚合成员/流分配/树/MAC 表/帧记录/计数）
+    POST /api/links/<lid>/toggle    拔插链路；lid 可为 L12（聚合口整体）、
+                                    L12a/L12b（聚合成员）、L13、L23；
+                                    body 可选 {"up": true|false}
     POST /api/frames                发帧 {"src": "H1", "dst": "H3"}
+    POST /api/lag/policy            设置聚合口接回策略 {"policy": "rebalance"|"sticky"}
+    POST /api/lag/rebalance         立即按当前在线成员重分已有流（可选 {"aggregate":"L12"}）
     POST /api/mac/clear             清空 MAC 表，body 可选 {"switch": "SW1"}
     POST /api/mac/prune             只删除失效表项
     POST /api/reset                 重置整个演练
@@ -57,6 +61,31 @@ def create_app() -> Flask:
         except KeyError:
             return jsonify({"error": f"未知互联线 {link_id}"}), 404
         return jsonify({"ok": True, "action": result, "state": network.snapshot()})
+
+    @app.post("/api/lag/policy")
+    def api_lag_policy():
+        body = request.get_json(silent=True) or {}
+        policy = body.get("policy")
+        try:
+            result = network.set_lag_policy(str(policy))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        return jsonify({"ok": True, "action": result, "state": network.snapshot()})
+
+    @app.post("/api/lag/rebalance")
+    def api_lag_rebalance():
+        body = request.get_json(silent=True) or {}
+        agg = body.get("aggregate")
+        changed = network.rebalance_lag(str(agg) if agg else None)
+        network.last_event = (
+            f"已按当前在线成员立即重分聚合流：{len(changed)} 条已有流改走成员"
+        )
+        return jsonify({
+            "ok": True,
+            "action": {"rebalanced_count": len(changed), "rebalanced": changed,
+                       "event": network.last_event},
+            "state": network.snapshot(),
+        })
 
     @app.post("/api/frames")
     def api_send_frame():
